@@ -13,6 +13,8 @@ import {
 import {
   accountGroups,
   accountStates,
+  runway,
+  startingCheck,
   type Account,
   type Entry,
   type EntryKind,
@@ -38,8 +40,10 @@ type EntryForm = {
   from: string
   to: string
   category: string
+  /** 空字串代表日期未定，只有預計進帳可以 */
   date: string
   note: string
+  planned: boolean
 }
 
 /**
@@ -135,19 +139,30 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       category: '',
       date: today,
       note: '',
+      planned: false,
     })
   }
 
-  const openEdit = (entry: Entry) =>
-    setForm({
+  const formOf = (entry: Entry): EntryForm => ({
       id: entry.id,
       kind: entry.kind,
       amount: String(entry.amount),
       from: entry.from_account_id ?? '',
       to: entry.to_account_id ?? '',
       category: entry.category_id ?? '',
-      date: entry.occurred_on ?? today,
+      date: entry.occurred_on ?? '',
       note: entry.note ?? '',
+      planned: entry.planned,
+    })
+
+  const openEdit = (entry: Entry) => setForm(formOf(entry))
+
+  // 預計的改成已發生：日期還沒到或未定就改成今天
+  const settle = (entry: Entry) =>
+    setForm({
+      ...formOf(entry),
+      planned: false,
+      date: entry.occurred_on && entry.occurred_on <= today ? entry.occurred_on : today,
     })
 
   // 換種類時，帳戶盡量沿用：支出只有「從」，進帳和校正只有「到」
@@ -160,8 +175,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       from: kind === 'expense' || kind === 'transfer' ? account : '',
       to: kind === 'expense' ? '' : kind === 'transfer' ? form.to : account,
       category: kind === form.kind ? form.category : '',
+      planned: (kind === 'income' || kind === 'expense') && form.planned,
+      date: form.date || (kind === 'income' && form.planned ? '' : today),
     })
   }
+
+  // 從沒校正過的帳戶，校正就是設定起始餘額
+  const isStart =
+    !!form && form.kind === 'balance' && !form.id && !!form.to && !states.get(form.to)?.checks.length
 
   const save = async () => {
     if (!form) return
@@ -176,7 +197,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       return toast.error(t('form.accountRequired'))
     }
     if (form.kind === 'transfer' && from === to) return toast.error(t('form.sameAccount'))
-    if (!form.date) return toast.error(t('form.dateRequired'))
+    const planned = form.planned && (form.kind === 'income' || form.kind === 'expense')
+    if (!form.date && !isStart && !(planned && form.kind === 'income')) {
+      return toast.error(t('form.dateRequired'))
+    }
+    const start = isStart ? startingCheck(data.entries, to, amount, today) : null
+    if (start && start.amount < 0) {
+      return toast.error(t('form.startNegative', { amount: money(start.amount) }))
+    }
 
     setSaving(true)
     try {
@@ -184,8 +212,8 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
         supabase,
         {
           kind: form.kind,
-          amount,
-          occurred_on: form.date,
+          amount: start?.amount ?? amount,
+          occurred_on: start?.occurred_on ?? (form.date || null),
           from_account_id: from || null,
           to_account_id: to || null,
           category_id:
@@ -193,14 +221,18 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
               ? form.category
               : null,
           note: (form.kind !== 'balance' && form.note.trim()) || null,
-          planned: false,
+          planned,
         },
         form.id,
       )
       const fresh = await getFinanceData(supabase)
       setData(fresh)
       setForm(null)
-      if (form.kind === 'balance') {
+      if (start) {
+        toast.success(
+          t('startSaved', { date: shortDate(start.occurred_on), amount: money(start.amount) }),
+        )
+      } else if (form.kind === 'balance') {
         // 新校正的差額要等重新讀回來，拿到真正的順序才算得準
         const checks = accountStates(fresh.entries).get(to)?.checks ?? []
         const check = form.id
@@ -233,6 +265,9 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       toast.error(t('deleteError'))
     }
   }
+
+  const shortDate = (date: string) =>
+    format.dateTime(new Date(`${date}T12:00:00+08:00`), { month: 'numeric', day: 'numeric' })
 
   const gapText = (gap: number) =>
     gap > 0
@@ -283,11 +318,7 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
     {
       key: 'date',
       header: t('table.date'),
-      render: (entry) =>
-        format.dateTime(new Date(`${entry.occurred_on}T12:00:00+08:00`), {
-          month: 'numeric',
-          day: 'numeric',
-        }),
+      render: (entry) => shortDate(entry.occurred_on!),
     },
     { key: 'kind', header: t('table.kind'), render: (entry) => t(`kinds.${entry.kind}`) },
     {
@@ -321,12 +352,21 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       </div>
       <span className={style.balance}>{money(balanceOf(account.id))}</span>
       <Button size="small" variant="secondary" onClick={() => openNew('balance', account)}>
-        {t('accounts.check')}
+        {states.get(account.id)?.checks.length ? t('accounts.check') : t('accounts.start')}
       </Button>
     </li>
   )
 
   const isFlow = form && (form.kind === 'income' || form.kind === 'expense')
+  const hasSpending = data.accounts.some((a) => a.role === 'spending' && !a.archived_at)
+  const plan = runway(data.accounts, data.categories, data.entries, today)
+  const upcoming = data.entries
+    .filter((entry) => entry.planned)
+    .sort(
+      (a, b) =>
+        (a.occurred_on ?? '9999').localeCompare(b.occurred_on ?? '9999') ||
+        a.created_at.localeCompare(b.created_at),
+    )
 
   return (
     <div className={style.page}>
@@ -367,7 +407,66 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
               ])}
             </ul>
           )}
+          {hasSpending && (
+            <div className={style.runway} data-short={plan.short > 0 || undefined}>
+              {plan.daily && plan.daily > 0 ? (
+                <>
+                  <p>
+                    {t('runway.daily', { amount: money(Math.round(plan.daily)) })} ·{' '}
+                    {t('runway.spending', { date: shortDate(plan.spendingUntil!) })} ·{' '}
+                    {t('runway.all', { date: shortDate(plan.allUntil!) })}
+                  </p>
+                  {plan.short > 0 && (
+                    <p className={style.runwayAlert}>
+                      {t('runway.short', { amount: money(plan.short) })}
+                    </p>
+                  )}
+                  {plan.transfer > 0 && (
+                    <p>{t('runway.transfer', { amount: money(plan.transfer) })}</p>
+                  )}
+                </>
+              ) : (
+                <p>{t('runway.noAverage')}</p>
+              )}
+              {plan.next && (
+                <p>
+                  {t('runway.next', {
+                    date: shortDate(plan.next.occurred_on!),
+                    amount: money(plan.next.amount),
+                  })}
+                </p>
+              )}
+              {plan.undated > 0 && <p>{t('runway.undated', { amount: money(plan.undated) })}</p>}
+            </div>
+          )}
         </section>
+
+        {upcoming.length > 0 && (
+          <section className={style.panel}>
+            <header className={style.panelHeader}>
+              <h2 className={style.panelTitle}>{t('upcoming.title')}</h2>
+            </header>
+            <ul className={style.accounts}>
+              {upcoming.map((entry) => (
+                <li key={entry.id} className={style.account}>
+                  <button type="button" className={style.upcoming} onClick={() => openEdit(entry)}>
+                    <span>{describe(entry) || t(`kinds.${entry.kind}`)}</span>
+                    <span className={style.accountMeta}>
+                      {entry.occurred_on ? shortDate(entry.occurred_on) : t('upcoming.undated')} ·{' '}
+                      {accountsOf(entry)}
+                    </span>
+                  </button>
+                  <span className={style.amount} data-kind={entry.kind}>
+                    {signedAmount(entry)}
+                  </span>
+                  <Button size="small" variant="secondary" onClick={() => settle(entry)}>
+                    {t('upcoming.settle')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className={style.panel}>
           <header className={style.panelHeader}>
@@ -418,7 +517,9 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
         <Modal
           isOpen={form !== null}
           onClose={() => setForm(null)}
-          title={form?.id ? t('form.editTitle') : t('form.newTitle')}
+          title={
+            isStart ? t('form.startTitle') : form?.id ? t('form.editTitle') : t('form.newTitle')
+          }
         >
           {form && (
             <div className={style.form}>
@@ -443,9 +544,11 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                 value={form.amount}
                 onChange={(amount) => setForm({ ...form, amount })}
                 helper={
-                  form.kind === 'balance' && form.to && !form.id
-                    ? t('form.balanceHelper', { amount: money(balanceOf(form.to)) })
-                    : undefined
+                  isStart
+                    ? t('form.startHelper')
+                    : form.kind === 'balance' && form.to && !form.id
+                      ? t('form.balanceHelper', { amount: money(balanceOf(form.to)) })
+                      : undefined
                 }
                 required
               />
@@ -494,26 +597,57 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                 </div>
               )}
 
-              <Input
-                label={t('form.date')}
-                type="date"
-                value={form.date}
-                onChange={(date) => setForm({ ...form, date })}
-                required
-              />
-              <div className={style.quickDates}>
-                {[0, -1, -2].map((delta) => (
+              {isFlow && (
+                <div className={style.kinds}>
                   <button
-                    key={delta}
                     type="button"
                     className={style.kind}
-                    aria-pressed={form.date === shiftDate(today, delta)}
-                    onClick={() => setForm({ ...form, date: shiftDate(today, delta) })}
+                    aria-pressed={form.planned}
+                    onClick={() =>
+                      setForm({ ...form, planned: !form.planned, date: form.date || today })
+                    }
                   >
-                    {t(`form.days.${-delta}`)}
+                    {t('form.planned')}
                   </button>
-                ))}
-              </div>
+                  {form.planned && form.kind === 'income' && (
+                    <button
+                      type="button"
+                      className={style.kind}
+                      aria-pressed={!form.date}
+                      onClick={() => setForm({ ...form, date: form.date ? '' : today })}
+                    >
+                      {t('form.undated')}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!isStart && (form.date || !form.planned) && (
+                <>
+                  <Input
+                    label={t('form.date')}
+                    type="date"
+                    value={form.date}
+                    onChange={(date) => setForm({ ...form, date })}
+                    required
+                  />
+                  {!form.planned && (
+                    <div className={style.quickDates}>
+                      {[0, -1, -2].map((delta) => (
+                        <button
+                          key={delta}
+                          type="button"
+                          className={style.kind}
+                          aria-pressed={form.date === shiftDate(today, delta)}
+                          onClick={() => setForm({ ...form, date: shiftDate(today, delta) })}
+                        >
+                          {t(`form.days.${-delta}`)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
 
               {form.kind !== 'balance' && (
                 <Input

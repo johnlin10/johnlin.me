@@ -4,7 +4,7 @@ import type { Account, Category, Entry } from '@/app/lib/finance'
 export type FinanceData = { accounts: Account[]; categories: Category[]; entries: Entry[] }
 
 export type AccountInput = Pick<Account, 'name' | 'parent_id' | 'role' | 'sort_order'>
-export type CategoryInput = Pick<Category, 'name' | 'kind' | 'sort_order'>
+export type CategoryInput = Pick<Category, 'name' | 'kind' | 'daily' | 'sort_order'>
 export type EntryInput = Omit<Entry, 'id' | 'created_at'>
 
 const ENTRY_COLUMNS =
@@ -19,7 +19,7 @@ export async function getFinanceData(supabase: SupabaseClient): Promise<FinanceD
   // ponytail: PostgREST 一次最多 1000 列，紀錄破千再改成分頁或只讀近一年
   const [accounts, categories, entries] = await Promise.all([
     supabase.from('fin_accounts').select('id, name, parent_id, role, sort_order, archived_at'),
-    supabase.from('fin_categories').select('id, name, kind, sort_order, archived_at'),
+    supabase.from('fin_categories').select('id, name, kind, daily, sort_order, archived_at'),
     supabase
       .from('fin_entries')
       .select(ENTRY_COLUMNS)

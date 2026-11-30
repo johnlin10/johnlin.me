@@ -24,7 +24,14 @@ import { useToast } from '@/app/components/admin/Toast/ToastProvider'
 import style from '../finance.module.scss'
 
 type AccountForm = { type: 'account'; id?: string; name: string; parent: string; role: string; sort: string }
-type CategoryForm = { type: 'category'; id?: string; name: string; kind: Category['kind']; sort: string }
+type CategoryForm = {
+  type: 'category'
+  id?: string
+  name: string
+  kind: Category['kind']
+  daily: boolean
+  sort: string
+}
 
 /**
  * 依排序欄位再依名稱排。
@@ -85,7 +92,11 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
           form.id,
         )
       } else {
-        await saveCategory(supabase, { name, kind: form.kind, sort_order: sort }, form.id)
+        await saveCategory(
+          supabase,
+          { name, kind: form.kind, daily: form.kind === 'expense' && form.daily, sort_order: sort },
+          form.id,
+        )
       }
       setForm(null)
       await load()
@@ -145,7 +156,8 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
     {
       key: 'kind',
       header: t('settings.categoryKind'),
-      render: (category) => t(`kinds.${category.kind}`),
+      render: (category) =>
+        category.daily ? `${t(`kinds.${category.kind}`)} · ${t('settings.daily')}` : t(`kinds.${category.kind}`),
     },
     { key: 'sort', header: t('settings.sort'), render: (category) => category.sort_order },
   ]
@@ -181,6 +193,7 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
       id: category.id,
       name: category.name,
       kind: category.kind,
+      daily: category.daily,
       sort: String(category.sort_order),
     })
 
@@ -237,7 +250,13 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
             <Button
               size="small"
               onClick={() =>
-                setForm({ type: 'category', name: '', kind: 'expense', sort: String(categories.length) })
+                setForm({
+                  type: 'category',
+                  name: '',
+                  kind: 'expense',
+                  daily: false,
+                  sort: String(categories.length),
+                })
               }
             >
               {t('settings.newCategory')}
@@ -317,6 +336,21 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
                       {t(`kinds.${kind}`)}
                     </button>
                   ))}
+                </div>
+              )}
+              {form.type === 'category' && form.kind === 'expense' && (
+                <div className={style.field}>
+                  <div className={style.kinds}>
+                    <button
+                      type="button"
+                      className={style.kind}
+                      aria-pressed={form.daily}
+                      onClick={() => setForm({ ...form, daily: !form.daily })}
+                    >
+                      {t('settings.daily')}
+                    </button>
+                  </div>
+                  <span className={style.accountMeta}>{t('settings.dailyHelper')}</span>
                 </div>
               )}
               <Input

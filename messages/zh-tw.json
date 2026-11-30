@@ -1291,16 +1291,17 @@
         "spent": "沒記到的花費 {amount}",
         "extra": "多出 {amount}，可能有進帳沒記",
         "none": "跟紀錄剛好對上",
-        "first": "第一次校正"
+        "first": "起始餘額"
       },
       "accounts": {
         "title": "帳戶",
         "empty": "還沒有帳戶，先到「帳戶與分類」建立。",
         "check": "校正",
-        "never": "還沒校正",
+        "never": "還沒設定起始餘額",
         "checkedToday": "今天校正過",
         "checkedAgo": "{days} 天前校正",
-        "total": "{name}合計"
+        "total": "{name}合計",
+        "start": "起始餘額"
       },
       "entries": {
         "title": "紀錄",
@@ -1338,7 +1339,12 @@
         "amountInvalid": "金額要是整數，校正可以是 0，其他要大於 0",
         "accountRequired": "請選擇帳戶",
         "sameAccount": "轉出和轉入不能是同一個帳戶",
-        "dateRequired": "請選擇日期"
+        "dateRequired": "請選擇日期",
+        "startTitle": "設定起始餘額",
+        "startHelper": "填現在 App 上的可用餘額，系統會扣掉已經記的紀錄，反推出起點，排在這個帳戶的第一筆紀錄前面",
+        "startNegative": "算出來的起點是負的（{amount}），先檢查這個帳戶的紀錄有沒有記錯",
+        "planned": "預計",
+        "undated": "日期未定"
       },
       "settings": {
         "title": "帳戶與分類",
@@ -1366,7 +1372,25 @@
         "unarchive": "取消封存",
         "archived": "已封存",
         "nameRequired": "請填名稱",
-        "sortInvalid": "排序要是整數"
+        "sortInvalid": "排序要是整數",
+        "daily": "算進日常",
+        "dailyHelper": "打開後，記下來的這類支出也算進一天平均，例如飲食。大筆、特地記的開銷不要開。"
+      },
+      "startSaved": "起始餘額設在 {date}：{amount}",
+      "upcoming": {
+        "title": "預計",
+        "undated": "日期未定",
+        "settle": "已發生"
+      },
+      "runway": {
+        "daily": "日常一天約花 {amount}",
+        "noAverage": "日常帳戶校正兩次以上，才算得出一天花多少和撐到哪天",
+        "spending": "日常帳戶撐到 {date}",
+        "all": "加上後援撐到 {date}",
+        "next": "下次預計進帳 {date}（{amount}）",
+        "transfer": "到下次進帳前，要從後援轉約 {amount} 過來",
+        "short": "全部的錢撐不到下次進帳，大約差 {amount}",
+        "undated": "還有 {amount} 日期未定，沒算進去"
       }
     }
   },

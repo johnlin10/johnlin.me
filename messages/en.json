@@ -1290,16 +1290,17 @@
         "spent": "Unlogged spending {amount}",
         "extra": "{amount} more than logged, maybe unlogged income",
         "none": "Matches the log",
-        "first": "First check"
+        "first": "Starting balance"
       },
       "accounts": {
         "title": "Accounts",
         "empty": "No accounts yet. Add them under Accounts & categories.",
         "check": "Check",
-        "never": "Never checked",
+        "never": "No starting balance yet",
         "checkedToday": "Checked today",
         "checkedAgo": "Checked {days, plural, one {# day} other {# days}} ago",
-        "total": "{name} total"
+        "total": "{name} total",
+        "start": "Set start"
       },
       "entries": {
         "title": "Entries",
@@ -1337,7 +1338,12 @@
         "amountInvalid": "Amounts are whole numbers: a check can be 0, everything else above 0",
         "accountRequired": "Choose an account",
         "sameAccount": "A transfer needs two different accounts",
-        "dateRequired": "Choose a date"
+        "dateRequired": "Choose a date",
+        "startTitle": "Set starting balance",
+        "startHelper": "Enter the available balance your bank app shows now. The entries already logged are taken out to find the starting point, placed before this account's first entry",
+        "startNegative": "The starting point comes out negative ({amount}). Check this account's entries for a mistake first",
+        "planned": "Planned",
+        "undated": "No date yet"
       },
       "settings": {
         "title": "Accounts & categories",
@@ -1365,7 +1371,25 @@
         "unarchive": "Unarchive",
         "archived": "Archived",
         "nameRequired": "Enter a name",
-        "sortInvalid": "Order must be a whole number"
+        "sortInvalid": "Order must be a whole number",
+        "daily": "Counts as daily",
+        "dailyHelper": "Logged expenses in this category also count toward daily spending, like food. Leave it off for big purchases you log on purpose."
+      },
+      "startSaved": "Starting balance set on {date}: {amount}",
+      "upcoming": {
+        "title": "Planned",
+        "undated": "No date yet",
+        "settle": "Happened"
+      },
+      "runway": {
+        "daily": "Daily spending about {amount}",
+        "noAverage": "Check a daily account twice or more to see daily spending and how long the money lasts",
+        "spending": "Daily accounts last until {date}",
+        "all": "With reserves, until {date}",
+        "next": "Next planned income {date} ({amount})",
+        "transfer": "Move about {amount} from reserves before the next income",
+        "short": "All the money runs out before the next income, about {amount} short",
+        "undated": "{amount} more has no date yet and is left out"
       }
     }
   },
