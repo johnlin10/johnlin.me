@@ -81,6 +81,7 @@ const TOOLS_NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/links', labelKey: 'links', icon: 'link' },
       { href: '/qr', labelKey: 'qr', icon: 'qrcode' },
+      { href: '/finance', labelKey: 'finance', icon: 'wallet' },
     ],
   },
   {

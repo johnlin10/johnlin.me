@@ -49,6 +49,7 @@ import {
   faEllipsis,
   faPlus,
   faQrcode,
+  faWallet,
 } from '@fortawesome/free-solid-svg-icons'
 import { faGithub } from '@fortawesome/free-brands-svg-icons'
 
@@ -100,6 +101,7 @@ export type IconName =
   | 'ellipsis'
   | 'plus'
   | 'qrcode'
+  | 'wallet'
   | 'github'
 
 //* 圖標映射表
@@ -150,6 +152,7 @@ const iconMap: Record<IconName, IconProp> = {
   ellipsis: faEllipsis,
   plus: faPlus,
   qrcode: faQrcode,
+  wallet: faWallet,
   github: faGithub,
 }
 

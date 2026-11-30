@@ -699,7 +699,8 @@
       "groups": {
         "personal": "Personal",
         "school": "School"
-      }
+      },
+      "finance": "Finance"
     },
     "home": {
       "title": "Overview",
@@ -753,6 +754,10 @@
           "name": "Knowledge base",
           "description": "Upload Obsidian notes and share them later",
           "summary": "{count, plural, =0 {No notes yet} one {# note} other {# notes}}"
+        },
+        "finance": {
+          "name": "Finance",
+          "description": "Account balances, checks, and big expenses"
         }
       }
     },
@@ -1254,6 +1259,113 @@
         "onTitle": "Make knowledge folder",
         "onMessage": "After this, anyone with a share link can see the notes in \"{name}\" whenever the shared notes link to them, existing shares included. Keep private notes out of it.",
         "error": "Couldn't change it. Try again."
+      }
+    },
+    "finance": {
+      "title": "Finance",
+      "subtitle": "Balances, checks, and big expenses",
+      "new": "Add entry",
+      "loadError": "Could not load finance data",
+      "saveError": "Could not save, please try again",
+      "deleteError": "Could not delete, please try again",
+      "saved": "Saved",
+      "checked": "Balance checked",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "save": "Save",
+      "settingsLink": "Accounts & categories",
+      "deleteTitle": "Delete entry",
+      "deleteMessage": "Delete this entry?",
+      "kinds": {
+        "expense": "Expense",
+        "income": "Income",
+        "transfer": "Transfer",
+        "balance": "Check"
+      },
+      "roles": {
+        "spending": "Spending",
+        "reserve": "Reserve"
+      },
+      "gap": {
+        "spent": "Unlogged spending {amount}",
+        "extra": "{amount} more than logged, maybe unlogged income",
+        "none": "Matches the log",
+        "first": "First check"
+      },
+      "accounts": {
+        "title": "Accounts",
+        "empty": "No accounts yet. Add them under Accounts & categories.",
+        "check": "Check",
+        "never": "Never checked",
+        "checkedToday": "Checked today",
+        "checkedAgo": "Checked {days, plural, one {# day} other {# days}} ago",
+        "total": "{name} total"
+      },
+      "entries": {
+        "title": "Entries",
+        "empty": "No entries this month.",
+        "prev": "Previous month",
+        "next": "Next month",
+        "allAccounts": "All accounts"
+      },
+      "table": {
+        "date": "Date",
+        "kind": "Type",
+        "detail": "Details",
+        "accounts": "Accounts",
+        "amount": "Amount"
+      },
+      "form": {
+        "newTitle": "Add entry",
+        "editTitle": "Edit entry",
+        "amount": "Amount",
+        "balance": "Actual balance now",
+        "balanceHelper": "The log says {amount}; the difference is unlogged spending",
+        "from": "From account",
+        "to": "To account",
+        "account": "Account",
+        "pickAccount": "Choose an account",
+        "category": "Category",
+        "noCategory": "No category",
+        "date": "Date",
+        "days": {
+          "0": "Today",
+          "1": "Yesterday",
+          "2": "2 days ago"
+        },
+        "note": "Note",
+        "amountInvalid": "Amounts are whole numbers: a check can be 0, everything else above 0",
+        "accountRequired": "Choose an account",
+        "sameAccount": "A transfer needs two different accounts",
+        "dateRequired": "Choose a date"
+      },
+      "settings": {
+        "title": "Accounts & categories",
+        "subtitle": "Archive what you no longer use; old entries keep it",
+        "back": "Back to finance",
+        "accounts": "Accounts",
+        "categories": "Categories",
+        "newAccount": "New account",
+        "editAccount": "Edit account",
+        "newCategory": "New category",
+        "editCategory": "Edit category",
+        "noAccounts": "No accounts yet.",
+        "noCategories": "No categories yet.",
+        "name": "Name",
+        "parent": "Parent account",
+        "noParent": "None (a main account)",
+        "role": "Role",
+        "noRole": "None",
+        "roleHelper": "Spending: everyday money comes from here. Reserve: leftovers go here and top up spending when it runs low.",
+        "categoryKind": "Used for",
+        "sort": "Order",
+        "sortHelper": "Smaller numbers come first",
+        "actions": "Actions",
+        "archive": "Archive",
+        "unarchive": "Unarchive",
+        "archived": "Archived",
+        "nameRequired": "Enter a name",
+        "sortInvalid": "Order must be a whole number"
       }
     }
   },
