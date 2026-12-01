@@ -1274,7 +1274,7 @@
       "delete": "刪除",
       "cancel": "取消",
       "save": "儲存",
-      "settingsLink": "帳戶與分類",
+      "settingsLink": "設定",
       "deleteTitle": "刪除紀錄",
       "deleteMessage": "確定要刪除這筆紀錄嗎？",
       "kinds": {
@@ -1347,7 +1347,7 @@
         "undated": "日期未定"
       },
       "settings": {
-        "title": "帳戶與分類",
+        "title": "財務設定",
         "subtitle": "用不到的封存就好，舊紀錄會保留",
         "back": "回到財務",
         "accounts": "帳戶",
@@ -1374,13 +1374,36 @@
         "nameRequired": "請填名稱",
         "sortInvalid": "排序要是整數",
         "daily": "算進日常",
-        "dailyHelper": "打開後，記下來的這類支出也算進一天平均，例如飲食。大筆、特地記的開銷不要開。"
+        "dailyHelper": "打開後，記下來的這類支出也算進一天平均，例如飲食。大筆、特地記的開銷不要開。",
+        "recurring": "固定支出",
+        "newRecurring": "新增固定支出",
+        "editRecurring": "編輯固定支出",
+        "noRecurring": "還沒有固定支出。",
+        "recurringAccount": "從哪個帳戶扣",
+        "amountHelper": "每期金額不一樣的（例如電信費）填大概的，記的時候可以改",
+        "cycle": "週期",
+        "cycles": {
+          "monthly": "每月",
+          "yearly": "每年"
+        },
+        "day": "扣款日",
+        "dayHelper": "填 31 而那個月沒有 31 號，就算在月底",
+        "month": "月份",
+        "schedule": {
+          "monthly": "每月 {day} 號",
+          "yearly": "每年 {month}/{day}"
+        },
+        "recurringInvalid": "金額要是大於 0 的整數，扣款日 1–31，月份 1–12"
       },
       "startSaved": "起始餘額設在 {date}：{amount}",
       "upcoming": {
-        "title": "預計",
+        "title": "待辦",
         "undated": "日期未定",
-        "settle": "已發生"
+        "settle": "已發生",
+        "due": "{date} 扣款",
+        "paid": "已扣款",
+        "transferred": "轉好了",
+        "allTransferred": "全部轉好"
       },
       "runway": {
         "daily": "日常一天約花 {amount}",
@@ -1391,6 +1414,29 @@
         "transfer": "到下次進帳前，要從後援轉約 {amount} 過來",
         "short": "全部的錢撐不到下次進帳，大約差 {amount}",
         "undated": "還有 {amount} 日期未定，沒算進去"
+      },
+      "allocate": {
+        "action": "分配這筆進帳",
+        "title": "分配進帳",
+        "subtitle": "{date} {account} 收到 {amount}",
+        "notFound": "找不到這筆進帳，或它還是預計的。",
+        "period": "分配到 {date} 前（{days} 天），之後的等下次進帳再分",
+        "already": "這筆已經分配過了。",
+        "keep": "留下",
+        "basis": {
+          "reserve": "拿剩下的",
+          "recurring": "固定支出 {amount}",
+          "spending": "一天約 {daily} × {days} 天",
+          "noAverage": "還算不出一天平均，自己填",
+          "planned": "預計支出 {amount}",
+          "have": "扣掉現有 {amount}",
+          "last": "跟上次一樣撥 {amount}"
+        },
+        "leftover": "沒有後援帳戶，剩下的 {amount} 留在收到的帳戶",
+        "over": "撥出去的比進帳多 {amount}",
+        "submit": "產生待轉帳",
+        "nothing": "沒有要轉的帳",
+        "saved": "已產生 {count} 筆待轉帳"
       }
     }
   },

@@ -30,6 +30,25 @@ export type Entry = {
   category_id: string | null
   note: string | null
   planned: boolean
+  /** 分配產生的轉帳，指向那筆進帳 */
+  source_id: string | null
+  /** 固定支出記下的支出，指向那條固定支出 */
+  recurring_id: string | null
+  created_at: string
+}
+
+export type Recurring = {
+  id: string
+  name: string
+  amount: number
+  account_id: string
+  category_id: string | null
+  cycle: 'monthly' | 'yearly'
+  /** 那個月沒有這天就算月底 */
+  day: number
+  /** yearly 才有 */
+  month: number | null
+  archived_at: string | null
   created_at: string
 }
 
@@ -282,4 +301,172 @@ export function runway(
     if (!result.short) result.transfer = Math.max(0, need - spendingLeft)
   }
   return result
+}
+
+/**
+ * 前後移動月份，日子超過那個月的天數就算月底。
+ * @param date YYYY-MM-DD
+ * @param months 移動幾個月
+ * @returns YYYY-MM-DD
+ */
+function addMonths(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  const last = new Date(Date.UTC(y, m + months, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10)
+}
+
+/**
+ * 固定支出在一段期間內的扣款日。
+ * @param item 固定支出
+ * @param from YYYY-MM-DD，含
+ * @param to YYYY-MM-DD，含
+ * @returns 扣款日，由早到晚
+ */
+export function occurrences(item: Recurring, from: string, to: string): string[] {
+  const dates: string[] = []
+  const [y, m] = from.split('-').map(Number)
+  for (let i = 0; ; i++) {
+    const first = new Date(Date.UTC(y, m - 1 + i, 1))
+    if (first.toISOString().slice(0, 10) > to) break
+    if (item.cycle === 'yearly' && first.getUTCMonth() + 1 !== item.month) continue
+    const last = new Date(Date.UTC(y, m + i, 0)).getUTCDate()
+    const date = new Date(Date.UTC(y, m - 1 + i, Math.min(item.day, last)))
+      .toISOString()
+      .slice(0, 10)
+    if (date >= from && date <= to) dates.push(date)
+  }
+  return dates
+}
+
+/**
+ * 扣款日到了、這期還沒記的固定支出。上一期扣款日之後記過一筆就算繳了，提早記也算。
+ * @param recurring 全部固定支出
+ * @param entries 全部紀錄
+ * @param today 今天
+ * @returns 到期的固定支出和這期的扣款日
+ */
+export function dueRecurring(
+  recurring: Recurring[],
+  entries: Entry[],
+  today: string,
+): { item: Recurring; on: string }[] {
+  return recurring.flatMap((item) => {
+    if (item.archived_at) return []
+    const dates = occurrences(item, addMonths(today, -13), today)
+    const on = dates.at(-1)
+    // 建立之前的扣款日不算，免得一建好就跳出已經繳過的那期
+    const created = new Date(item.created_at).toLocaleDateString('sv-SE', {
+      timeZone: 'Asia/Taipei',
+    })
+    if (!on || on < created) return []
+    const after = dates.at(-2) ?? ''
+    const paid = entries.some(
+      (entry) => !entry.planned && entry.recurring_id === item.id && entry.occurred_on! > after,
+    )
+    return paid ? [] : [{ item, on }]
+  })
+}
+
+export type AllocationRow = {
+  account: Account
+  /** 建議撥多少；後援帳戶是 0，由畫面拿剩下的算 */
+  amount: number
+  /** 分配期間內的固定支出，含已到期還沒繳的 */
+  recurring: number
+  /** 日常帳戶：一天平均 × 天數 */
+  spending: number
+  /** 日常帳戶：還沒買的預計支出 */
+  planned: number
+  /** 這筆進帳之前已經有的錢 */
+  have: number
+  /** 上次分配撥給它的；沒有是 null */
+  last: number | null
+  reserve: boolean
+}
+
+export type Allocation = {
+  /** 分配到哪天（不含）：下次有日期的預計進帳和一個月後，取早的 */
+  until: string
+  days: number
+  daily: number | null
+  rows: AllocationRow[]
+}
+
+/**
+ * 一筆進帳每個帳戶該撥多少：照需要算，扣掉帳戶已經有的錢；沒有需要的帳戶跟上次撥一樣；後援拿剩下的。
+ * @param accounts 全部帳戶
+ * @param categories 全部分類
+ * @param recurring 全部固定支出
+ * @param entries 全部紀錄
+ * @param income 要分配的進帳
+ * @param today 今天
+ * @returns 分配期間和每個帳戶的建議
+ */
+export function suggestAllocation(
+  accounts: Account[],
+  categories: Category[],
+  recurring: Recurring[],
+  entries: Entry[],
+  income: Entry,
+  today: string,
+): Allocation {
+  const nextIncome = entries
+    .filter(
+      (entry) =>
+        entry.planned && entry.kind === 'income' && entry.occurred_on! > today && entry.id !== income.id,
+    )
+    .map((entry) => entry.occurred_on!)
+    .sort()[0]
+  const month = addMonths(today, 1)
+  const until = nextIncome && nextIncome < month ? nextIncome : month
+  const days = daysBetween(today, until)
+
+  const states = accountStates(entries)
+  const dailyCategories = new Set(categories.filter((c) => c.daily).map((c) => c.id))
+  const daily = dailyAverage(accounts, states, entries, dailyCategories, today)
+  const due = dueRecurring(recurring, entries, today)
+
+  // 上次分配：最後建立的那批分配轉帳
+  const lastSource = entries
+    .filter((entry) => entry.source_id && entry.source_id !== income.id)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .at(-1)?.source_id
+  const lastOf = (id: string) => {
+    if (!lastSource) return null
+    const sent = entries.filter((e) => e.source_id === lastSource && e.to_account_id === id)
+    return sent.length ? sent.reduce((sum, e) => sum + e.amount, 0) : null
+  }
+
+  let reserveTaken = false
+  const rows = accountGroups(accounts)
+    .flatMap(({ parent, children }) => [parent, ...children])
+    .map((account): AllocationRow => {
+      const received = !income.planned && income.to_account_id === account.id ? income.amount : 0
+      const have = Math.max(0, (states.get(account.id)?.balance ?? 0) - received)
+      const mine = recurring.filter((r) => !r.archived_at && r.account_id === account.id)
+      const recurringNeed =
+        mine.reduce(
+          (sum, r) => sum + r.amount * occurrences(r, addDays(today, 1), until).length,
+          0,
+        ) +
+        due.filter(({ item }) => item.account_id === account.id).reduce((s, { item }) => s + item.amount, 0)
+      const isSpending = account.role === 'spending'
+      const spending = isSpending && daily && daily > 0 ? Math.ceil(daily * days) : 0
+      const planned = isSpending
+        ? entries
+            .filter((e) => e.planned && e.kind === 'expense' && e.from_account_id === account.id)
+            .reduce((sum, e) => sum + e.amount, 0)
+        : 0
+      const last = lastOf(account.id)
+      const reserve = account.role === 'reserve' && !reserveTaken
+      if (reserve) reserveTaken = true
+      const need = recurringNeed + spending + planned
+      const amount = reserve
+        ? 0
+        : need > 0 || isSpending
+          ? Math.max(0, need - have)
+          : (last ?? 0)
+      return { account, amount, recurring: recurringNeed, spending, planned, have, last, reserve }
+    })
+  return { until, days, daily, rows }
 }

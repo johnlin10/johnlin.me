@@ -1,7 +1,16 @@
 // node --test app/lib/finance.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountGroups, accountStates, dailyAverage, runway, startingCheck } from './finance.ts'
+import {
+  accountGroups,
+  accountStates,
+  dailyAverage,
+  dueRecurring,
+  occurrences,
+  runway,
+  startingCheck,
+  suggestAllocation,
+} from './finance.ts'
 
 let seq = 0
 const entry = (kind, occurred_on, amount, from, to, extra = {}) => ({
@@ -14,6 +23,8 @@ const entry = (kind, occurred_on, amount, from, to, extra = {}) => ({
   category_id: null,
   note: null,
   planned: false,
+  source_id: null,
+  recurring_id: null,
   created_at: `2026-12-01T00:00:${String(seq).padStart(2, '0')}Z`,
   ...extra,
 })
@@ -164,4 +175,82 @@ test('撐到哪天：扣掉預計支出，差多少、該轉多少', () => {
   assert.equal(poor.short, 1000)
   assert.equal(poor.transfer, 0)
   assert.equal(runway(accounts, [], base.slice(1), '2026-12-11').spendingUntil, null)
+})
+
+const fixed = (id, amount, day, extra = {}) => ({
+  id,
+  name: id,
+  amount,
+  account_id: 'tc',
+  category_id: null,
+  cycle: 'monthly',
+  day,
+  month: null,
+  archived_at: null,
+  created_at: '2026-01-01T00:00:00Z',
+  ...extra,
+})
+
+test('扣款日：沒有那天就算月底，每年的只在那個月', () => {
+  assert.deepEqual(occurrences(fixed('a', 1, 31), '2027-01-15', '2027-04-30'), [
+    '2027-01-31',
+    '2027-02-28',
+    '2027-03-31',
+    '2027-04-30',
+  ])
+  assert.deepEqual(
+    occurrences(fixed('y', 1, 10, { cycle: 'yearly', month: 3 }), '2026-01-01', '2027-12-31'),
+    ['2026-03-10', '2027-03-10'],
+  )
+})
+
+test('到期的固定支出：這期記過就消失，提早記也算，建立前的不算', () => {
+  const items = [
+    fixed('phone', 599, 5),
+    fixed('music', 300, 10),
+    fixed('new', 100, 1, { created_at: '2026-12-03T00:00:00Z' }),
+  ]
+  const entries = [
+    entry('expense', '2026-11-05', 599, 'tc', null, { recurring_id: 'phone' }),
+    entry('expense', '2026-12-04', 300, 'tc', null, { recurring_id: 'music' }),
+  ]
+  assert.deepEqual(
+    dueRecurring(items, entries, '2026-12-11').map(({ item, on }) => [item.id, on]),
+    [['phone', '2026-12-05']],
+  )
+})
+
+test('分配：固定支出、日常照天數、其他跟上次一樣，扣掉已經有的', () => {
+  const accounts = [
+    role('tc', null),
+    role('main', 'spending'),
+    role('camera', null),
+    role('cross', 'reserve'),
+  ]
+  const income = entry('income', '2026-11-30', 41000, null, 'tc')
+  const entries = [
+    entry('income', '2026-10-31', 1000, null, 'tc', { id: 'oct' }),
+    entry('transfer', '2026-10-31', 1000, 'tc', 'camera', { source_id: 'oct' }),
+    entry('balance', '2026-11-20', 4700, null, 'main'),
+    entry('balance', '2026-11-30', 1200, null, 'main'),
+    entry('expense', null, 3000, 'main', null, { planned: true }),
+    entry('income', '2026-12-31', 16000, null, 'tc', { planned: true }),
+    income,
+  ]
+  const since = { created_at: '2026-11-25T00:00:00Z' }
+  const recurring = [fixed('phone', 599, 5, since), fixed('music', 300, 20, since)]
+  const plan = suggestAllocation(accounts, [], recurring, entries, income, '2026-11-30')
+  // 一個月後 12/30 比下次進帳 12/31 早
+  assert.equal(plan.until, '2026-12-30')
+  assert.equal(plan.days, 30)
+  assert.equal(plan.daily, 350)
+  assert.deepEqual(
+    plan.rows.map((r) => [r.account.id, r.amount, r.reserve]),
+    [
+      ['camera', 1000, false],
+      ['cross', 0, true],
+      ['main', 350 * 30 + 3000 - 1200, false],
+      ['tc', 899, false],
+    ],
+  )
 })

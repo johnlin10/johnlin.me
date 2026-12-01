@@ -66,8 +66,39 @@
   }
 }
 
-.account[data-child] {
+.account[data-child],
+.allocation[data-child] {
   padding-left: var(--space-5);
+}
+
+//* 分配
+
+.allocation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  .balance {
+    padding-right: var(--space-3);
+  }
+}
+
+.allocationInput {
+  font-family: var(--font-sans);
+  @include field-control();
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.balance[data-negative] {
+  color: var(--danger);
 }
 
 .total {

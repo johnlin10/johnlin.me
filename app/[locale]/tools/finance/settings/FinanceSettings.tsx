@@ -1,16 +1,17 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
 import { createClient } from '@/app/lib/supabase/client'
 import {
   getFinanceData,
   saveAccount,
   saveCategory,
+  saveRecurring,
   setArchived,
   type FinanceData,
 } from '@/app/lib/supabase/finance'
-import type { Account, AccountRole, Category } from '@/app/lib/finance'
+import type { Account, AccountRole, Category, Recurring } from '@/app/lib/finance'
 import PageHeader from '@/app/components/admin/PageHeader/PageHeader'
 import Button from '@/app/components/admin/Button/Button'
 import Input from '@/app/components/admin/Input/Input'
@@ -32,6 +33,17 @@ type CategoryForm = {
   daily: boolean
   sort: string
 }
+type RecurringForm = {
+  type: 'recurring'
+  id?: string
+  name: string
+  amount: string
+  account: string
+  category: string
+  cycle: Recurring['cycle']
+  day: string
+  month: string
+}
 
 /**
  * 依排序欄位再依名稱排。
@@ -44,17 +56,18 @@ function bySort(a: { sort_order: number; name: string }, b: { sort_order: number
 }
 
 /**
- * 帳戶和分類的設定。都不能刪，只能封存，舊紀錄才對得到名字。
+ * 帳戶、分類、固定支出的設定。都不能刪，只能封存，舊紀錄才對得到名字。
  * @param props.initial 全部資料；伺服器端沒抓到是 null
  */
 export default function FinanceSettings({ initial }: { initial: FinanceData | null }) {
   const t = useTranslations('ToolsPage.finance')
+  const format = useFormatter()
   const toast = useToast()
   const supabase = useMemo(() => createClient(), [])
   const [data, setData] = useState<FinanceData>(
-    initial ?? { accounts: [], categories: [], entries: [] },
+    initial ?? { accounts: [], categories: [], recurring: [], entries: [] },
   )
-  const [form, setForm] = useState<AccountForm | CategoryForm | null>(null)
+  const [form, setForm] = useState<AccountForm | CategoryForm | RecurringForm | null>(null)
 
   useEffect(() => {
     if (!initial) toast.error(t('loadError'))
@@ -72,15 +85,47 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
       bySort(a, b),
   )
   const accountName = new Map(data.accounts.map((account) => [account.id, account.name]))
+  const categoryName = new Map(data.categories.map((category) => [category.id, category.name]))
+  const recurring = [...data.recurring].sort(
+    (a, b) =>
+      Number(!!a.archived_at) - Number(!!b.archived_at) ||
+      (a.month ?? 0) - (b.month ?? 0) ||
+      a.day - b.day,
+  )
 
   const save = async () => {
     if (!form) return
     const name = form.name.trim()
-    const sort = Number(form.sort || 0)
     if (!name) return toast.error(t('settings.nameRequired'))
+    const sort = form.type === 'recurring' ? 0 : Number(form.sort || 0)
     if (!Number.isInteger(sort)) return toast.error(t('settings.sortInvalid'))
+    const amount = form.type === 'recurring' ? Number(form.amount) : 0
+    const day = form.type === 'recurring' ? Number(form.day) : 0
+    const month = form.type === 'recurring' && form.cycle === 'yearly' ? Number(form.month) : null
+    if (
+      form.type === 'recurring' &&
+      (!Number.isInteger(amount) || amount <= 0 || !Number.isInteger(day) || day < 1 || day > 31 ||
+        (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)))
+    ) {
+      return toast.error(t('settings.recurringInvalid'))
+    }
+    if (form.type === 'recurring' && !form.account) return toast.error(t('form.accountRequired'))
     try {
-      if (form.type === 'account') {
+      if (form.type === 'recurring') {
+        await saveRecurring(
+          supabase,
+          {
+            name,
+            amount,
+            account_id: form.account,
+            category_id: form.category || null,
+            cycle: form.cycle,
+            day,
+            month,
+          },
+          form.id,
+        )
+      } else if (form.type === 'account') {
         await saveAccount(
           supabase,
           {
@@ -106,7 +151,10 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
     }
   }
 
-  const toggleArchive = async (table: 'fin_accounts' | 'fin_categories', row: Account | Category) => {
+  const toggleArchive = async (
+    table: 'fin_accounts' | 'fin_categories' | 'fin_recurring',
+    row: Account | Category | Recurring,
+  ) => {
     try {
       await setArchived(supabase, table, row.id, !row.archived_at)
       await load()
@@ -115,7 +163,7 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
     }
   }
 
-  const archivedTag = (row: Account | Category) =>
+  const archivedTag = (row: Account | Category | Recurring) =>
     row.archived_at && <span className={style.accountMeta}>{t('settings.archived')}</span>
 
   const accountColumns: DataTableColumn<Account>[] = [
@@ -162,8 +210,33 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
     { key: 'sort', header: t('settings.sort'), render: (category) => category.sort_order },
   ]
 
-  const archiveAction = <T extends Account | Category>(
-    table: 'fin_accounts' | 'fin_categories',
+  const recurringColumns: DataTableColumn<Recurring>[] = [
+    {
+      key: 'name',
+      header: t('settings.name'),
+      render: (item) => (
+        <span className={style.accountMeta}>
+          <span className={style.fieldLabel}>{item.name}</span>
+          {archivedTag(item)}
+        </span>
+      ),
+    },
+    {
+      key: 'schedule',
+      header: t('settings.day'),
+      render: (item) => t(`settings.schedule.${item.cycle}`, { day: item.day, month: item.month ?? 0 }),
+    },
+    { key: 'account', header: t('settings.recurringAccount'), render: (item) => accountName.get(item.account_id) },
+    {
+      key: 'category',
+      header: t('form.category'),
+      render: (item) => (item.category_id ? categoryName.get(item.category_id) : ''),
+    },
+    { key: 'amount', header: t('form.amount'), render: (item) => format.number(item.amount) },
+  ]
+
+  const archiveAction = <T extends Account | Category | Recurring>(
+    table: 'fin_accounts' | 'fin_categories' | 'fin_recurring',
   ): DataTableAction<T>[] => [
     {
       label: t('settings.archive'),
@@ -196,6 +269,28 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
       daily: category.daily,
       sort: String(category.sort_order),
     })
+
+  const editRecurring = (item: Recurring) =>
+    setForm({
+      type: 'recurring',
+      id: item.id,
+      name: item.name,
+      amount: String(item.amount),
+      account: item.account_id,
+      category: item.category_id ?? '',
+      cycle: item.cycle,
+      day: String(item.day),
+      month: String(item.month ?? ''),
+    })
+
+  const pick = <T extends { id: string; name: string; archived_at: string | null; sort_order: number }>(
+    rows: T[],
+    current: string,
+  ) =>
+    rows
+      .filter((row) => !row.archived_at || row.id === current)
+      .sort(bySort)
+      .map((row) => ({ value: row.id, label: row.name }))
 
   // 只有一層：有子帳戶的不能再掛到別人底下，上層只能選沒有上層的帳戶
   const parentOptions =
@@ -279,13 +374,53 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
           )}
         </section>
 
+        <section className={style.panel}>
+          <header className={style.panelHeader}>
+            <h2 className={style.panelTitle}>{t('settings.recurring')}</h2>
+            <Button
+              size="small"
+              onClick={() =>
+                setForm({
+                  type: 'recurring',
+                  name: '',
+                  amount: '',
+                  account: '',
+                  category: '',
+                  cycle: 'monthly',
+                  day: '',
+                  month: '',
+                })
+              }
+            >
+              {t('settings.newRecurring')}
+            </Button>
+          </header>
+          {recurring.length === 0 ? (
+            <div className={style.empty}>
+              <p>{t('settings.noRecurring')}</p>
+            </div>
+          ) : (
+            <DataTable
+              columns={recurringColumns}
+              data={recurring}
+              rowKey={(item) => item.id}
+              actions={archiveAction<Recurring>('fin_recurring')}
+              actionsAs="menu"
+              actionsHeader={t('settings.actions')}
+              onRowClick={editRecurring}
+            />
+          )}
+        </section>
+
         <Modal
           isOpen={form !== null}
           onClose={() => setForm(null)}
           title={
-            form?.type === 'category'
-              ? t(form.id ? 'settings.editCategory' : 'settings.newCategory')
-              : t(form?.id ? 'settings.editAccount' : 'settings.newAccount')
+            form?.type === 'recurring'
+              ? t(form.id ? 'settings.editRecurring' : 'settings.newRecurring')
+              : form?.type === 'category'
+                ? t(form.id ? 'settings.editCategory' : 'settings.newCategory')
+                : t(form?.id ? 'settings.editAccount' : 'settings.newAccount')
           }
         >
           {form && (
@@ -296,7 +431,71 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
                 onChange={(name) => setForm({ ...form, name })}
                 required
               />
-              {form.type === 'account' ? (
+              {form.type === 'recurring' ? (
+                <>
+                  <Input
+                    label={t('form.amount')}
+                    type="number"
+                    value={form.amount}
+                    onChange={(amount) => setForm({ ...form, amount })}
+                    helper={t('settings.amountHelper')}
+                    required
+                  />
+                  <div className={style.field}>
+                    <span className={style.fieldLabel}>{t('settings.recurringAccount')}</span>
+                    <DropdownSelect
+                      value={form.account}
+                      onChange={(account) => setForm({ ...form, account })}
+                      options={pick(data.accounts, form.account)}
+                      placeholder={t('form.pickAccount')}
+                      clearable={false}
+                    />
+                  </div>
+                  <div className={style.field}>
+                    <span className={style.fieldLabel}>{t('form.category')}</span>
+                    <DropdownSelect
+                      value={form.category}
+                      onChange={(category) => setForm({ ...form, category })}
+                      options={pick(
+                        data.categories.filter((c) => c.kind === 'expense'),
+                        form.category,
+                      )}
+                      placeholder={t('form.noCategory')}
+                    />
+                  </div>
+                  <div className={style.kinds} role="radiogroup" aria-label={t('settings.cycle')}>
+                    {(['monthly', 'yearly'] as const).map((cycle) => (
+                      <button
+                        key={cycle}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.cycle === cycle}
+                        className={style.kind}
+                        onClick={() => setForm({ ...form, cycle })}
+                      >
+                        {t(`settings.cycles.${cycle}`)}
+                      </button>
+                    ))}
+                  </div>
+                  {form.cycle === 'yearly' && (
+                    <Input
+                      label={t('settings.month')}
+                      type="number"
+                      value={form.month}
+                      onChange={(month) => setForm({ ...form, month })}
+                      required
+                    />
+                  )}
+                  <Input
+                    label={t('settings.day')}
+                    type="number"
+                    value={form.day}
+                    onChange={(day) => setForm({ ...form, day })}
+                    helper={t('settings.dayHelper')}
+                    required
+                  />
+                </>
+              ) : form.type === 'account' ? (
                 <>
                   <div className={style.field}>
                     <span className={style.fieldLabel}>{t('settings.parent')}</span>
@@ -353,13 +552,15 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
                   <span className={style.accountMeta}>{t('settings.dailyHelper')}</span>
                 </div>
               )}
-              <Input
-                label={t('settings.sort')}
-                type="number"
-                value={form.sort}
-                onChange={(sort) => setForm({ ...form, sort })}
-                helper={t('settings.sortHelper')}
-              />
+              {form.type !== 'recurring' && (
+                <Input
+                  label={t('settings.sort')}
+                  type="number"
+                  value={form.sort}
+                  onChange={(sort) => setForm({ ...form, sort })}
+                  helper={t('settings.sortHelper')}
+                />
+              )}
               <div className={style.formActions}>
                 <Button variant="secondary" onClick={() => setForm(null)}>
                   {t('cancel')}

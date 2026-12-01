@@ -1273,7 +1273,7 @@
       "delete": "Delete",
       "cancel": "Cancel",
       "save": "Save",
-      "settingsLink": "Accounts & categories",
+      "settingsLink": "Settings",
       "deleteTitle": "Delete entry",
       "deleteMessage": "Delete this entry?",
       "kinds": {
@@ -1346,7 +1346,7 @@
         "undated": "No date yet"
       },
       "settings": {
-        "title": "Accounts & categories",
+        "title": "Finance settings",
         "subtitle": "Archive what you no longer use; old entries keep it",
         "back": "Back to finance",
         "accounts": "Accounts",
@@ -1373,13 +1373,36 @@
         "nameRequired": "Enter a name",
         "sortInvalid": "Order must be a whole number",
         "daily": "Counts as daily",
-        "dailyHelper": "Logged expenses in this category also count toward daily spending, like food. Leave it off for big purchases you log on purpose."
+        "dailyHelper": "Logged expenses in this category also count toward daily spending, like food. Leave it off for big purchases you log on purpose.",
+        "recurring": "Fixed expenses",
+        "newRecurring": "New fixed expense",
+        "editRecurring": "Edit fixed expense",
+        "noRecurring": "No fixed expenses yet.",
+        "recurringAccount": "Charged to",
+        "amountHelper": "If it varies (like a phone bill), enter a rough amount; you can change it when you log it",
+        "cycle": "Cycle",
+        "cycles": {
+          "monthly": "Monthly",
+          "yearly": "Yearly"
+        },
+        "day": "Charge day",
+        "dayHelper": "If the month has no such day, it counts as the last day",
+        "month": "Month",
+        "schedule": {
+          "monthly": "Day {day} monthly",
+          "yearly": "Every {month}/{day}"
+        },
+        "recurringInvalid": "Amount must be a whole number above 0, day 1–31, month 1–12"
       },
       "startSaved": "Starting balance set on {date}: {amount}",
       "upcoming": {
-        "title": "Planned",
+        "title": "To do",
         "undated": "No date yet",
-        "settle": "Happened"
+        "settle": "Happened",
+        "due": "Due {date}",
+        "paid": "Charged",
+        "transferred": "Done",
+        "allTransferred": "All done"
       },
       "runway": {
         "daily": "Daily spending about {amount}",
@@ -1390,6 +1413,29 @@
         "transfer": "Move about {amount} from reserves before the next income",
         "short": "All the money runs out before the next income, about {amount} short",
         "undated": "{amount} more has no date yet and is left out"
+      },
+      "allocate": {
+        "action": "Allocate this income",
+        "title": "Allocate income",
+        "subtitle": "{account} received {amount} on {date}",
+        "notFound": "This income doesn't exist or is still planned.",
+        "period": "Covers until {date} ({days} days); the rest waits for the next income",
+        "already": "This income has already been allocated.",
+        "keep": "Keep",
+        "basis": {
+          "reserve": "Takes the rest",
+          "recurring": "Fixed expenses {amount}",
+          "spending": "About {daily} a day × {days} days",
+          "noAverage": "No daily average yet; fill it in yourself",
+          "planned": "Planned spending {amount}",
+          "have": "Minus {amount} already there",
+          "last": "Same as last time: {amount}"
+        },
+        "leftover": "No reserve account; the remaining {amount} stays where it came in",
+        "over": "You've assigned {amount} more than the income",
+        "submit": "Create transfers",
+        "nothing": "Nothing to transfer",
+        "saved": "Created {count} transfers to make"
       }
     }
   },

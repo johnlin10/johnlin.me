@@ -8,16 +8,19 @@ import {
   deleteEntry,
   getFinanceData,
   saveEntry,
+  settleEntries,
   type FinanceData,
 } from '@/app/lib/supabase/finance'
 import {
   accountGroups,
   accountStates,
+  dueRecurring,
   runway,
   startingCheck,
   type Account,
   type Entry,
   type EntryKind,
+  type Recurring,
 } from '@/app/lib/finance'
 import { shiftDate } from '@/app/lib/overview'
 import PageHeader from '@/app/components/admin/PageHeader/PageHeader'
@@ -44,6 +47,8 @@ type EntryForm = {
   date: string
   note: string
   planned: boolean
+  source_id: string | null
+  recurring_id: string | null
 }
 
 /**
@@ -87,7 +92,7 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
   const confirm = useConfirm()
   const supabase = useMemo(() => createClient(), [])
   const [data, setData] = useState<FinanceData>(
-    initial ?? { accounts: [], categories: [], entries: [] },
+    initial ?? { accounts: [], categories: [], recurring: [], entries: [] },
   )
   const [form, setForm] = useState<EntryForm | null>(null)
   const [saving, setSaving] = useState(false)
@@ -140,8 +145,25 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       date: today,
       note: '',
       planned: false,
+      source_id: null,
+      recurring_id: null,
     })
   }
+
+  // 到期的固定支出按「已扣款」：帶入設定的金額，電信費這種每月不一樣的再改
+  const payRecurring = (item: Recurring, on: string) =>
+    setForm({
+      kind: 'expense',
+      amount: String(item.amount),
+      from: item.account_id,
+      to: '',
+      category: item.category_id ?? '',
+      date: on,
+      note: item.name,
+      planned: false,
+      source_id: null,
+      recurring_id: item.id,
+    })
 
   const formOf = (entry: Entry): EntryForm => ({
       id: entry.id,
@@ -153,6 +175,8 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       date: entry.occurred_on ?? '',
       note: entry.note ?? '',
       planned: entry.planned,
+      source_id: entry.source_id,
+      recurring_id: entry.recurring_id,
     })
 
   const openEdit = (entry: Entry) => setForm(formOf(entry))
@@ -222,6 +246,8 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
               : null,
           note: (form.kind !== 'balance' && form.note.trim()) || null,
           planned,
+          source_id: form.kind === 'transfer' ? form.source_id : null,
+          recurring_id: form.kind === 'expense' ? form.recurring_id : null,
         },
         form.id,
       )
@@ -246,6 +272,17 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       toast.error(t('saveError'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  // 轉帳沒什麼好改的，轉好直接勾掉，日期記今天
+  const settleTransfers = async (ids: string[]) => {
+    try {
+      await settleEntries(supabase, ids, today)
+      await load()
+      toast.success(t('saved'))
+    } catch {
+      toast.error(t('saveError'))
     }
   }
 
@@ -360,6 +397,9 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
   const isFlow = form && (form.kind === 'income' || form.kind === 'expense')
   const hasSpending = data.accounts.some((a) => a.role === 'spending' && !a.archived_at)
   const plan = runway(data.accounts, data.categories, data.entries, today)
+  const due = dueRecurring(data.recurring, data.entries, today)
+  const pendingTransfers = data.entries.filter((e) => e.planned && e.kind === 'transfer')
+  const allocated = new Set(data.entries.map((e) => e.source_id).filter(Boolean))
   const upcoming = data.entries
     .filter((entry) => entry.planned)
     .sort(
@@ -441,12 +481,37 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
           )}
         </section>
 
-        {upcoming.length > 0 && (
+        {(upcoming.length > 0 || due.length > 0) && (
           <section className={style.panel}>
             <header className={style.panelHeader}>
               <h2 className={style.panelTitle}>{t('upcoming.title')}</h2>
+              {pendingTransfers.length > 1 && (
+                <Button
+                  size="small"
+                  variant="secondary"
+                  onClick={() => settleTransfers(pendingTransfers.map((e) => e.id))}
+                >
+                  {t('upcoming.allTransferred')}
+                </Button>
+              )}
             </header>
             <ul className={style.accounts}>
+              {due.map(({ item, on }) => (
+                <li key={item.id} className={style.account}>
+                  <div className={style.accountName}>
+                    <span>{item.name}</span>
+                    <span className={style.accountMeta}>
+                      {t('upcoming.due', { date: shortDate(on) })} · {accountName.get(item.account_id)}
+                    </span>
+                  </div>
+                  <span className={style.amount} data-kind="expense">
+                    −{money(item.amount)}
+                  </span>
+                  <Button size="small" variant="secondary" onClick={() => payRecurring(item, on)}>
+                    {t('upcoming.paid')}
+                  </Button>
+                </li>
+              ))}
               {upcoming.map((entry) => (
                 <li key={entry.id} className={style.account}>
                   <button type="button" className={style.upcoming} onClick={() => openEdit(entry)}>
@@ -459,8 +524,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                   <span className={style.amount} data-kind={entry.kind}>
                     {signedAmount(entry)}
                   </span>
-                  <Button size="small" variant="secondary" onClick={() => settle(entry)}>
-                    {t('upcoming.settle')}
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() =>
+                      entry.kind === 'transfer' ? settleTransfers([entry.id]) : settle(entry)
+                    }
+                  >
+                    {entry.kind === 'transfer' ? t('upcoming.transferred') : t('upcoming.settle')}
                   </Button>
                 </li>
               ))}
@@ -663,6 +734,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                     {t('delete')}
                   </Button>
                 )}
+                {form.id &&
+                  form.kind === 'income' &&
+                  !data.entries.find((e) => e.id === form.id)?.planned &&
+                  !allocated.has(form.id) && (
+                    <Link href={`/finance/allocate/${form.id}`} className={style.settingsLink}>
+                      {t('allocate.action')}
+                    </Link>
+                  )}
                 <Button variant="secondary" onClick={() => setForm(null)}>
                   {t('cancel')}
                 </Button>
