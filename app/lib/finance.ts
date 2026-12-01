@@ -468,7 +468,7 @@ export type AllocationRow = {
   account: Account
   /** 建議撥多少；後援帳戶是 0，由畫面拿剩下的算 */
   amount: number
-  /** 分配期間內的固定支出，含已到期還沒繳的 */
+  /** 分配期間內的固定支出，含已到期還沒繳的，加一成餘量 */
   recurring: number
   /** 第一個日常帳戶：一天平均 × 天數；其他日常帳戶是 0，免得生活費重複撥 */
   spending: number
@@ -489,6 +489,15 @@ export type Allocation = {
   days: number
   daily: number | null
   rows: AllocationRow[]
+}
+
+/**
+ * 固定支出多留一成，進位到百元：電信費這類每月金額會變。
+ * @param amount 固定支出合計
+ * @returns 要留的錢
+ */
+export function withMargin(amount: number): number {
+  return amount > 0 ? Math.ceil((amount * 1.1) / 100) * 100 : 0
 }
 
 /**
@@ -544,12 +553,13 @@ export function suggestAllocation(
       const received = !income.planned && income.to_account_id === account.id ? income.amount : 0
       const have = Math.max(0, (states.get(account.id)?.balance ?? 0) - received)
       const mine = recurring.filter((r) => !r.archived_at && r.account_id === account.id)
-      const recurringNeed =
+      const recurringNeed = withMargin(
         mine.reduce(
           (sum, r) => sum + r.amount * occurrences(r, addDays(today, 1), until).length,
           0,
         ) +
-        due.filter(({ item }) => item.account_id === account.id).reduce((s, { item }) => s + item.amount, 0)
+          due.filter(({ item }) => item.account_id === account.id).reduce((s, { item }) => s + item.amount, 0),
+      )
       // 一天平均是所有日常帳戶加總，生活費只撥給排第一個的日常帳戶
       const isSpending = account.role === 'spending' && !livingTaken
       if (isSpending) livingTaken = true

@@ -30,6 +30,7 @@ import Modal from '@/app/components/admin/Modal/Modal'
 import DropdownSelect from '@/app/components/admin/Selector/DropdownSelect'
 import { useToast } from '@/app/components/admin/Toast/ToastProvider'
 import SortableList from './SortableList'
+import ApiKeys from './ApiKeys'
 import style from '../finance.module.scss'
 
 type AccountForm = {
@@ -466,6 +467,8 @@ export default function FinanceSettings({ initial }: { initial: FinanceData | nu
             )}
           </div>
         </section>
+
+        <ApiKeys />
 
         {archived.length > 0 && (
           <section className={style.archived}>

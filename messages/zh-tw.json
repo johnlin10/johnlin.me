@@ -1442,7 +1442,7 @@
         "keep": "留下",
         "basis": {
           "reserve": "其餘全數",
-          "recurring": "固定支出 {amount}",
+          "recurring": "固定支出加一成 {amount}",
           "spending": "日均 {daily} × {days} 天",
           "noAverage": "日均尚無法估算，請自行填寫",
           "planned": "預計支出 {amount}",
@@ -1474,6 +1474,29 @@
         "brick": "磚紅",
         "cocoa": "可可",
         "taupe": "灰褐"
+      },
+      "apiKeys": {
+        "title": "API 金鑰",
+        "helper": "給 iOS 捷徑記帳用。金鑰只在建立時顯示一次，弄丟就撤銷再建一把。",
+        "new": "建立金鑰",
+        "name": "用途",
+        "namePlaceholder": "例如：iPhone 捷徑",
+        "nameRequired": "請填用途",
+        "create": "建立",
+        "cancel": "取消",
+        "empty": "還沒有金鑰",
+        "created": "{date} 建立",
+        "used": "{date} 用過",
+        "unused": "還沒用過",
+        "revoke": "撤銷",
+        "revokeTitle": "撤銷金鑰？",
+        "revokeMessage": "撤銷後「{name}」立刻不能用，用到它的捷徑要換新金鑰。",
+        "createdTitle": "金鑰已建立",
+        "createdHelper": "現在就複製到捷徑裡。關掉這個視窗後就看不到了。",
+        "copy": "複製",
+        "copied": "已複製",
+        "done": "完成",
+        "error": "操作失敗，請再試一次"
       }
     }
   },

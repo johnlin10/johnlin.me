@@ -1441,7 +1441,7 @@
         "keep": "Keep",
         "basis": {
           "reserve": "The rest",
-          "recurring": "Fixed expenses {amount}",
+          "recurring": "Fixed expenses + 10% {amount}",
           "spending": "{daily} a day × {days} days",
           "noAverage": "No daily average yet; fill it in",
           "planned": "Planned spending {amount}",
@@ -1473,6 +1473,29 @@
         "brick": "Brick",
         "cocoa": "Cocoa",
         "taupe": "Taupe"
+      },
+      "apiKeys": {
+        "title": "API keys",
+        "helper": "For logging from iOS Shortcuts. A key is shown once when created; if you lose it, revoke it and make a new one.",
+        "new": "New key",
+        "name": "Used for",
+        "namePlaceholder": "e.g. iPhone Shortcuts",
+        "nameRequired": "Enter what it's for",
+        "create": "Create",
+        "cancel": "Cancel",
+        "empty": "No keys yet",
+        "created": "Created {date}",
+        "used": "Used {date}",
+        "unused": "Never used",
+        "revoke": "Revoke",
+        "revokeTitle": "Revoke key?",
+        "revokeMessage": "“{name}” stops working right away, and shortcuts using it will need a new key.",
+        "createdTitle": "Key created",
+        "createdHelper": "Copy it into your shortcut now. You won't see it again after closing this.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "done": "Done",
+        "error": "Something went wrong. Try again."
       }
     }
   },

@@ -191,3 +191,44 @@ export async function reorder(
   if (failed) throw failed.error
 }
 
+
+export type ApiKey = { id: string; name: string; created_at: string; last_used_at: string | null }
+
+/**
+ * 還有效的 API 金鑰，新的在前。只回名稱和時間，雜湊不出資料庫。
+ * @param supabase Supabase client
+ * @returns 金鑰列表
+ */
+export async function listApiKeys(supabase: SupabaseClient): Promise<ApiKey[]> {
+  const { data, error } = await supabase
+    .from('fin_api_keys')
+    .select('id, name, created_at, last_used_at')
+    .is('revoked_at', null)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+/**
+ * 存一把新金鑰的雜湊；原文由呼叫端顯示一次後就丟掉。
+ * @param supabase Supabase client
+ * @param name 用途，例如「iPhone 捷徑」
+ * @param keyHash 金鑰的 SHA-256，十六進位小寫
+ */
+export async function createApiKey(supabase: SupabaseClient, name: string, keyHash: string): Promise<void> {
+  const { error } = await supabase.from('fin_api_keys').insert({ name, key_hash: keyHash })
+  if (error) throw error
+}
+
+/**
+ * 撤銷金鑰，之後用它呼叫 API 一律 401。
+ * @param supabase Supabase client
+ * @param id 金鑰 id
+ */
+export async function revokeApiKey(supabase: SupabaseClient, id: string): Promise<void> {
+  const { error } = await supabase
+    .from('fin_api_keys')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw error
+}

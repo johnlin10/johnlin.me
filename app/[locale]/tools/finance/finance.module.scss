@@ -926,3 +926,22 @@ button.rowText {
 .balance[data-negative] {
   color: var(--danger);
 }
+
+//* API 金鑰
+
+.keyRow {
+  @include flexbox(row, space-between, center);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.keyText {
+  display: block;
+  padding: var(--space-3);
+  font-family: monospace;
+  font-size: var(--text-xs);
+  word-break: break-all;
+  user-select: all;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
