@@ -26,17 +26,33 @@
 }
 
 .panelTitle {
+  @include flexbox(row, flex-start, baseline);
+  gap: var(--space-2);
   margin: 0 auto 0 0;
   font-family: var(--font-serif);
   font-size: var(--text-lg);
   font-weight: 600;
 }
 
+.count {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.headerActions {
+  @include flexbox(row, flex-end, center);
+  gap: var(--space-3);
+}
+
 .settingsLink {
   @include flexbox(row, center, center);
   gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-2);
   font-size: var(--text-xs);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-decoration: none;
 
   &:hover {
@@ -44,97 +60,424 @@
   }
 }
 
-//* 帳戶
-
-.accounts {
+.hint {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.account,
-.total {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-
-  &:first-child {
-    border-top: none;
-  }
-}
-
-.account[data-child],
-.allocation[data-child] {
-  padding-left: var(--space-5);
-}
-
-//* 分配
-
-.allocation {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-
-  &:first-child {
-    border-top: none;
-  }
-
-  .balance {
-    padding-right: var(--space-3);
-  }
-}
-
-.allocationInput {
-  font-family: var(--font-sans);
-  @include field-control();
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.balance[data-negative] {
-  color: var(--danger);
-}
-
-.total {
-  grid-template-columns: minmax(0, 1fr) auto;
-  // 對齊上面的餘額欄：留出校正按鈕的寬度
-  padding-right: 4.5rem;
   font-size: var(--text-xs);
   color: var(--text-muted);
-  border-top-style: dashed;
 }
 
-.accountName {
+.meta {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.figure,
+.balance {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.balance {
+  font-weight: 600;
+}
+
+//* 摘要：大數字不加框，時間軸在下面
+
+.summary {
+  @include flexbox(column, flex-start, stretch);
+  gap: var(--space-5);
+}
+
+.hero {
+  @include flexbox(row, flex-start, flex-end);
+  flex-wrap: wrap;
+  gap: var(--space-5) var(--space-12);
+}
+
+.heroMain,
+.heroSide {
   @include flexbox(column, flex-start, flex-start);
   gap: var(--space-1);
   min-width: 0;
 }
 
-.accountMeta {
-  @include flexbox(row, flex-start, center);
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.heroMain {
+  margin-right: auto;
+}
+
+.eyebrow {
   font-size: var(--text-2xs);
   color: var(--text-muted);
+  letter-spacing: var(--tracking-wider);
+}
+
+.heroValue {
+  font-family: var(--font-serif);
+  font-size: var(--text-display-lg);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.heroSideValue {
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  line-height: var(--leading-snug);
+  font-variant-numeric: tabular-nums;
+}
+
+// 刻度：日常撐得到的主色、要動用後援的淡色、連後援都撐不到的警示色
+.timeline {
+  position: relative;
+}
+
+.timelineMonths {
+  position: relative;
+  height: 1.125rem;
+  font-size: var(--text-3xs);
+  color: var(--text-muted);
+
+  > span {
+    position: absolute;
+    bottom: 2px;
+    padding-left: var(--space-1);
+    white-space: nowrap;
+  }
+}
+
+.timelineTicks {
+  @include flexbox(row, space-between, flex-end);
+  height: 1.75rem;
+
+  > span {
+    flex: none;
+    width: 1px;
+    height: 0.625rem;
+    border-radius: 1px;
+    background: var(--text-muted);
+    opacity: 0.75;
+
+    &[data-zone='spending'] {
+      background: var(--accent);
+    }
+
+    &[data-zone='reserve'] {
+      opacity: 0.4;
+    }
+
+    &[data-zone='short'] {
+      background: var(--danger);
+    }
+
+    &[data-kind='month'] {
+      width: 2px;
+      height: 1.25rem;
+    }
+
+    &[data-kind='key'] {
+      width: 2px;
+      height: 1.75rem;
+      opacity: 1;
+    }
+
+    &[data-tone='income'] {
+      background: var(--success);
+    }
+
+    &[data-tone='accent'] {
+      background: var(--accent);
+    }
+
+    &[data-tone='muted'] {
+      background: var(--text-secondary);
+    }
+  }
+}
+
+.timelineLabels {
+  position: relative;
+  font-size: var(--text-3xs);
+
+  > [data-tone='income'] {
+    color: var(--success);
+  }
+
+  > [data-tone='accent'] {
+    color: var(--accent);
+  }
+
+  > [data-tone='muted'] {
+    color: var(--text-secondary);
+  }
+}
+
+.timelineLeader {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.timelineLabel {
+  position: absolute;
+  box-sizing: border-box;
+  padding-left: var(--space-2);
+  line-height: 1.125rem;
+  white-space: nowrap;
+
+  &[data-end] {
+    padding-right: var(--space-2);
+    padding-left: 0;
+    text-align: right;
+  }
+}
+
+// 可以點的一群東西放卡片；長串紀錄不加框
+.card {
+  @include flexbox(column, flex-start, stretch);
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+
+  @include respond-to('phone') {
+    padding: var(--space-4);
+  }
+}
+
+.records {
+  @include flexbox(column, flex-start, stretch);
+  gap: var(--space-3);
+}
+
+.runway {
+  @include flexbox(column, flex-start, flex-start);
+  gap: var(--space-1);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+
+  p {
+    margin: 0;
+  }
+}
+
+.runwayAlert {
+  color: var(--danger);
+}
+
+//* 版面：左邊待辦和紀錄，右邊帳戶；手機疊起來
+
+.layout {
+  @include flexbox(row, flex-start, flex-start);
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.main {
+  @include flexbox(column, flex-start, stretch);
+  flex: 999 1 32rem;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.side {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+//* 列表
+
+// 列與列之間一條線；卡片本身有框，第一列上面不再畫
+.ruled {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.swatch {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+}
+
+// 紀錄的分類色點；沒有分類的是空心
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 .role {
-  padding: 0 var(--space-2);
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
-.balance {
+.donut {
+  position: relative;
+  flex: none;
+  align-self: center;
+}
+
+.donutTrack,
+.donutSegment {
+  fill: none;
+  stroke-width: 12;
+}
+
+.donutTrack {
+  stroke: var(--border);
+}
+
+.donutCenter {
+  @include flexbox(column, center, center);
+  position: absolute;
+  inset: 0;
+}
+
+.donutValue {
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--border);
+  }
+}
+
+// 可點的列：整列是按鈕，左文字右數字
+@mixin row-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  margin: 0 calc(-1 * var(--space-2));
+  box-sizing: content-box;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--surface-sunken);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.rowText {
+  @include flexbox(column, flex-start, flex-start);
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+
+  > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+button.rowText {
+  cursor: pointer;
+
+  &:hover > span:first-child {
+    color: var(--accent);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.accountRow,
+.entry {
+  @include row-button;
+}
+
+.accountRow[data-child] {
+  padding-left: var(--space-6);
+}
+
+.entry[data-kind='transfer'] .entryTitle,
+.entry[data-kind='balance'] .entryTitle {
+  color: var(--text-secondary);
+}
+
+//* 待辦
+
+.todo {
+  @include flexbox(row, flex-start, center);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.todoActions {
+  @include flexbox(row, flex-end, center);
+  gap: var(--space-2);
+}
+
+.todoDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--text-secondary);
+
+  &[data-tone='danger'] {
+    background: var(--danger);
+  }
+
+  &[data-tone='check'],
+  &[data-tone='planned'] {
+    background: none;
+    border: 1.5px solid var(--text-muted);
+  }
+
+  &[data-tone='planned'] {
+    border-style: dashed;
+  }
 }
 
 //* 紀錄
@@ -158,13 +501,13 @@
   padding: 0;
   color: var(--text-muted);
   background: none;
-  border: 1px solid var(--border);
+  border: none;
   border-radius: var(--radius-pill);
   cursor: pointer;
 
   &:hover {
     color: var(--accent);
-    border-color: var(--accent);
+    background: var(--surface-sunken);
   }
 
   &:focus-visible {
@@ -176,19 +519,77 @@
   min-width: 10rem;
 }
 
-.amountCell {
-  text-align: right;
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+
+  dt {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+
+    &[data-kind='income'] {
+      color: var(--success);
+    }
+
+    &[data-muted] {
+      font-size: var(--text-xs);
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+  }
+}
+
+.day {
+  @include flexbox(row, space-between, center);
+  margin: var(--space-5) 0 0;
+  padding-bottom: var(--space-2);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-wide);
+  border-bottom: 1px solid var(--border);
 }
 
 .amount {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 
   &[data-kind='income'] {
     color: var(--success);
   }
 
+  &[data-kind='transfer'],
   &[data-kind='balance'] {
     color: var(--text-muted);
+  }
+}
+
+//* 帳戶面板
+
+.sheetBalance {
+  font-size: var(--text-display-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkBox {
+  @include flexbox(column, flex-start, stretch);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+
+  > button {
+    align-self: flex-end;
   }
 }
 
@@ -197,6 +598,13 @@
 .field {
   @include flexbox(column, flex-start, stretch);
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
 }
 
 .fieldLabel {
@@ -204,18 +612,45 @@
   font-weight: 500;
 }
 
-.kinds,
-.quickDates {
+.segment {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.segmentItem {
+  min-height: 2.25rem;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &[aria-checked='true'] {
+    font-weight: 600;
+    color: var(--text);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.chips,
+.kinds {
   @include flexbox(row, flex-start, center);
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-// 日期的快捷鍵貼著上面的日期欄
-.quickDates {
-  margin-top: calc(-1 * var(--space-3));
-}
-
+.chip,
 .kind {
   padding: var(--space-1) var(--space-4);
   font-family: var(--font-sans);
@@ -229,11 +664,16 @@
     border-color var(--duration-fast) var(--ease),
     color var(--duration-fast) var(--ease);
 
+  &[data-dashed] {
+    border-style: dashed;
+  }
+
   &[aria-checked='true'],
   &[aria-pressed='true'] {
     color: var(--accent);
     background: var(--accent-soft);
     border-color: var(--accent);
+    border-style: solid;
   }
 
   &:focus-visible {
@@ -243,6 +683,7 @@
 
 .formActions {
   @include flexbox(row, flex-end, center);
+  flex-wrap: wrap;
   gap: var(--space-3);
 }
 
@@ -250,33 +691,71 @@
   margin-right: auto;
 }
 
-//* 撐到哪天、預計
+//* 設定：拖動排序的列表
 
-.runway {
-  @include flexbox(column, flex-start, flex-start);
-  gap: var(--space-1);
-  padding-top: var(--space-3);
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-  border-top: 1px dashed var(--border);
+.sortRow {
+  @include flexbox(row, flex-start, center);
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  background: var(--surface-2);
 
-  p {
-    margin: 0;
+  &[data-dragging] {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--radius-sm);
+    box-shadow: 0 0 0 1px var(--border-strong);
+  }
+
+  &[data-child] {
+    padding-left: var(--space-6);
+  }
+
+  &[data-archived] {
+    color: var(--text-muted);
   }
 }
 
-.runwayAlert {
-  color: var(--danger);
+.handle {
+  @include flexbox(row, center, center);
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
 }
 
-.upcoming {
-  @include flexbox(column, flex-start, flex-start);
-  gap: var(--space-1);
-  min-width: 0;
-  padding: 0;
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-5);
+}
+
+.columnTitle {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.archivedToggle {
+  align-self: flex-start;
+  padding: var(--space-1) 0;
   font: inherit;
-  color: inherit;
-  text-align: left;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
   background: none;
   border: none;
   cursor: pointer;
@@ -288,4 +767,162 @@
   &:focus-visible {
     @include focus-ring;
   }
+}
+
+.schedule {
+  @include flexbox(column, center, center);
+  flex: none;
+  width: 3.5rem;
+  line-height: var(--leading-tight);
+}
+
+.scheduleDay {
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+// 左邊標題和說明，右邊卡片；窄的時候疊起來
+.settingsSection {
+  @include flexbox(row, flex-start, flex-start);
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  padding: var(--space-4) 0;
+
+  > .card {
+    flex: 999 1 26rem;
+    min-width: 0;
+  }
+}
+
+.settingsIntro {
+  @include flexbox(column, flex-start, flex-start);
+  flex: 1 1 14rem;
+  gap: var(--space-2);
+  max-width: 18rem;
+}
+
+.addButton {
+  @include flexbox(row, flex-start, center);
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--accent-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.nameButton {
+  @include flexbox(row, flex-start, center);
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+
+  &:hover > span:nth-child(2) {
+    color: var(--accent);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.childRow {
+  padding-left: var(--space-6);
+}
+
+.archived {
+  @include flexbox(column, flex-start, stretch);
+  gap: var(--space-2);
+}
+
+.colorName {
+  margin-left: var(--space-2);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(5, 2.75rem);
+  gap: var(--space-3);
+}
+
+// 色塊的 color 設成自己的顏色，選中時外圈跟著同色
+.paletteSwatch {
+  @include flexbox(row, center, center);
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+
+  > * {
+    color: var(--accent-contrast);
+  }
+
+  &[aria-checked='true'] {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.allocationSummary {
+  @include flexbox(row, flex-start, center);
+  gap: var(--space-5);
+}
+
+.allocation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 8rem;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+
+  &[data-child] {
+    padding-left: var(--space-5);
+  }
+
+  .balance {
+    padding-right: var(--space-3);
+  }
+}
+
+.allocationName {
+  @include flexbox(row, flex-start, center);
+  gap: var(--space-2);
+}
+
+.allocationInput {
+  font-family: var(--font-sans);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  @include field-control();
+}
+
+.balance[data-negative] {
+  color: var(--danger);
 }

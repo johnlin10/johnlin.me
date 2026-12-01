@@ -8,8 +8,8 @@ export type FinanceData = {
   entries: Entry[]
 }
 
-export type AccountInput = Pick<Account, 'name' | 'parent_id' | 'role' | 'sort_order'>
-export type CategoryInput = Pick<Category, 'name' | 'kind' | 'daily' | 'sort_order'>
+export type AccountInput = Pick<Account, 'name' | 'parent_id' | 'role' | 'color' | 'sort_order'>
+export type CategoryInput = Pick<Category, 'name' | 'kind' | 'daily' | 'color' | 'sort_order'>
 export type RecurringInput = Omit<Recurring, 'id' | 'archived_at' | 'created_at'>
 export type EntryInput = Omit<Entry, 'id' | 'created_at'>
 
@@ -24,8 +24,8 @@ const ENTRY_COLUMNS =
 export async function getFinanceData(supabase: SupabaseClient): Promise<FinanceData> {
   // ponytail: PostgREST 一次最多 1000 列，紀錄破千再改成分頁或只讀近一年
   const [accounts, categories, recurring, entries] = await Promise.all([
-    supabase.from('fin_accounts').select('id, name, parent_id, role, sort_order, archived_at'),
-    supabase.from('fin_categories').select('id, name, kind, daily, sort_order, archived_at'),
+    supabase.from('fin_accounts').select('id, name, parent_id, role, color, sort_order, archived_at'),
+    supabase.from('fin_categories').select('id, name, kind, daily, color, sort_order, archived_at'),
     supabase
       .from('fin_recurring')
       .select('id, name, amount, account_id, category_id, cycle, day, month, archived_at, created_at')
@@ -121,16 +121,18 @@ export async function setArchived(
  * @param supabase Supabase client
  * @param input 紀錄欄位
  * @param id 要改的紀錄；沒給就新增
+ * @returns 紀錄 id
  */
 export async function saveEntry(
   supabase: SupabaseClient,
   input: EntryInput,
   id?: string,
-): Promise<void> {
-  const { error } = id
-    ? await supabase.from('fin_entries').update(input).eq('id', id)
-    : await supabase.from('fin_entries').insert(input)
+): Promise<string> {
+  const { data, error } = id
+    ? await supabase.from('fin_entries').update(input).eq('id', id).select('id').single()
+    : await supabase.from('fin_entries').insert(input).select('id').single()
   if (error) throw error
+  return data.id
 }
 
 /**
@@ -170,3 +172,22 @@ export async function settleEntries(
     .in('id', ids)
   if (error) throw error
 }
+
+/**
+ * 照拖好的順序重寫排序欄位。
+ * @param supabase Supabase client
+ * @param table 帳戶或分類
+ * @param ids 由前到後的 id
+ */
+export async function reorder(
+  supabase: SupabaseClient,
+  table: 'fin_accounts' | 'fin_categories',
+  ids: string[],
+): Promise<void> {
+  const results = await Promise.all(
+    ids.map((id, index) => supabase.from(table).update({ sort_order: index }).eq('id', id)),
+  )
+  const failed = results.find((result) => result.error)
+  if (failed) throw failed.error
+}
+

@@ -68,11 +68,11 @@
 
 ## 四、資料表
 
-`0025_finance.sql`（第 1 階段）建帳戶、分類、紀錄三張表；`0026` 加分類的 `daily`；`0027`（第 3 階段）加 `fin_recurring` 和紀錄的 `source_id`、`recurring_id`。
+`0025_finance.sql`（第 1 階段）建帳戶、分類、紀錄三張表；`0026` 加分類的 `daily`；`0027`（第 3 階段）加 `fin_recurring` 和紀錄的 `source_id`、`recurring_id`；`0028` 加帳戶和分類的 `color`。
 
 ```sql
-fin_accounts   (id uuid, name text, parent_id uuid null, role text null, sort_order int, archived_at timestamptz null, created_at)
-fin_categories (id uuid, name text, kind text, sort_order int, archived_at timestamptz null)
+fin_accounts   (id uuid, name text, parent_id uuid null, role text null, color text null, sort_order int, archived_at timestamptz null, created_at)
+fin_categories (id uuid, name text, kind text, color text null, sort_order int, archived_at timestamptz null)
 fin_recurring  (id uuid, name text, amount int, account_id uuid, category_id uuid null,
                 cycle text, day smallint, month smallint null, archived_at timestamptz null)
 fin_entries    (id uuid, kind text, occurred_on date, amount int,
@@ -81,6 +81,7 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 ```
 
 - **`role`**：`spending`（日常）、`reserve`（後援），或不填。
+- **`color`**：`#rrggbb`，從設定頁的十個預設色選。沒選是 null，介面照顯示順序輪流配一個，所以同一個帳戶在每一頁顏色都一樣。
 - **`kind`（分類）**：`income`、`expense`。轉帳和校正不用分類。
 - **`cycle`**：`monthly` 用 `day`；`yearly` 用 `month` 加 `day`。`day` 填 31 而那個月沒有 31 號，就算在月底。
 - **`fin_entries.kind`** 決定哪幾個欄位要填，用 check constraint 擋：
@@ -128,7 +129,7 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 
 ## 六、撐到哪天（帳戶餘額下面的輔助資訊）
 
-總覽頁的主角是帳戶餘額，照實呈現。撐到哪天是推估出來的數字，放在帳戶區塊下面，用小字、次要的顏色，只在撐不到下次進帳時才變色提醒。
+撐到哪天畫成摘要下面的時間軸：每天一根短刻度，每月 1 日長一點並標月份；今天、預計進帳、日常撐到、含後援撐到這幾個節點最長並標文字。刻度顏色分三段：日常帳戶撐得到的是主色，要動用後援的較淡，連後援都撐不到的是警示色。時間軸至少畫 30 天、最多 120 天。標籤太近時往下排到另一層，引線不會穿過別的標籤（`layoutLabels`）。
 
 ```
 今天 12/15
@@ -176,7 +177,9 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 
 送出後產生三筆預計轉帳，都從台中銀行轉出。實際上你會先轉到玉山主帳戶、再分到子帳戶，但每個帳戶最後的餘額一樣，所以工具不管中間經過哪裡。轉好一筆勾一筆，也可以一次全勾，勾掉時日期記成當天。
 
-- **從哪進來**：已發生的進帳，點開編輯視窗有「分配這筆進帳」。分配過的不再顯示，也不能重複分配；要重來就先刪掉它產生的待轉帳。
+- **從哪進來**：要用時自己按。記一筆或編輯已入帳的進帳時按「儲存並分配」，存好就進分配頁；預計進帳按「已入帳」後也是同一個表單。進帳不會自動列進待辦：自己轉過、有指定用途（就學貸款）或退款的錢不需要分配，工具也分辨不出來。分配過的不能重複分配；要重來就先刪掉它產生的待轉帳。
+- 頁面上方是進帳金額和一個圓環，圓環照下面每格的金額即時畫比例。建立待轉帳不會動到餘額。
+- **生活費只撥給排第一個的日常帳戶**：一天平均是所有日常帳戶加總，每個日常帳戶各拿一份會重複算。
 - 固定支出算的是分配期間內（明天起）的扣款日，加上已經到期還沒記的。
 - 「跟上次一樣」看的是最後一批分配轉帳裡撥給這個帳戶的金額。收到進帳的帳戶「留下」的錢不產生轉帳，所以它沒有上次的數字。
 - 沒有後援帳戶時，剩下的錢就留在收到的帳戶。
@@ -187,14 +190,17 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 
 | 網址 | 內容 |
 |---|---|
-| `/finance` | 帳戶餘額（子帳戶排在主帳戶下面、群組有合計），旁邊寫上次校正是幾天前，點一下就能校正；餘額下面附撐到哪天；待辦：待轉帳、到期的固定支出、預計支出、預計進帳；記一筆；紀錄列表（依月份，可以只看一個帳戶） |
+| `/finance` | 由上到下：摘要（可用的大數字、後援、下次進帳，底下是撐到哪天的時間軸）；待辦；紀錄（依日期分組，每天寫淨額，分類用色點標）。帳戶列在旁邊，上面一個圓環畫各帳戶的比例，點一下開帳戶面板，在面板裡校正、看近期紀錄 |
 | `/finance/allocate/[id]` | 分配一筆進帳 |
-| `/finance/settings` | 帳戶、分類、固定支出 |
+| `/finance/settings` | 帳戶、分類（支出、進帳兩欄）、固定支出（依扣款日）。左邊標題和說明、右邊卡片。帳戶和分類可以選顏色；拖動把手排序，手機觸控也能拖；封存在編輯視窗裡，已封存的收在最下面 |
 
-- **記一筆**：先選種類，再填金額、帳戶、分類、日期（預設今天）、備註。手機上金額欄位直接跳數字鍵盤。
+- **框線只給可以點的一群東西**：待辦、帳戶、設定和分配的列表放卡片；摘要和紀錄不加框，用字級和留白分層。
+- **待辦**集中所有要動手的事，每列一個標籤、一個動作：轉帳（待轉帳，可全部已轉）、扣款（到期的固定支出）、校正（日常帳戶 7 天以上沒校正）、預計（預計進帳和支出）。
+
+- **記一筆**：只有支出、進帳、轉帳三種；校正改到帳戶面板。日期用今天、昨天、前天、預計的快捷鍵。
 - **到期的固定支出**：扣款日到了、這期還沒記的，列在待辦裡。按「已扣款」記成一筆支出，金額先帶設定的，可以改（電信費每月不一樣）。上一期扣款日之後記過一筆就算這期繳了，所以提早記也行；建立固定支出之前的扣款日不算。
 - **第一次用**：建好帳戶，每個帳戶按一次「起始餘額」填現在的餘額，就能開始。以前的帳不用補。
-- **預計進帳和支出**：記一筆時開「預計」，進帳可以再選「日期未定」。預計的不算進餘額，列在總覽的「預計」區塊，錢真的進來或花掉時按「已發生」，日期還沒到或未定就改成今天。
+- **預計進帳和支出**：記一筆時開「預計」，進帳可以再選「日期未定」。預計的不算進餘額，列在待辦，錢真的進來或花掉時按「已入帳」或「已付款」，日期還沒到或未定就改成今天。
 - 所有字串照規定放進 `messages/zh-tw.json` 和 `messages/en.json`。
 
 程式位置跟其他工具一樣：`app/[locale]/tools/finance/`、`app/lib/finance.ts`（餘額、差額、撐到哪天、分配建議，純函式，旁邊放 `finance.test.mjs`）、`app/lib/supabase/finance.ts`（讀寫）。
@@ -208,8 +214,9 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 | 1 | migration、帳戶與分類設定、記一筆、餘額校正、帳戶餘額和紀錄列表 | ✅ v1.23 Beta 1 |
 | 2 | 預計進帳、一天平均、撐到哪天（輔助資訊）、起始餘額 | ✅ v1.23 Beta 2 |
 | 3 | 固定支出、分配、待轉帳 | ✅ v1.23 Beta 3 |
-| 4 | 每月統計：各分類花多少，加上沒記到的日常花費 | |
-| 5 | API（第十一節） | |
+| 4 | 介面重整：摘要、待辦、帳戶面板、依日期分組的紀錄和月合計、拖動排序、分配步驟 | ✅ v1.23 Beta 4 |
+| 5 | 快速記帳：iOS 捷徑用的 API（第十一節），付款時一鍵記一筆 | |
+| 6 | 統計：各分類細分、跟前幾個月比。等紀錄累積幾個月、真的想看再做 | |
 
 第 1 階段做完就能開始記帳和校正，後面幾個階段需要的資料在那時候就已經累積了。
 
@@ -236,6 +243,6 @@ fin_entries    (id uuid, kind text, occurred_on date, amount int,
 - **連銀行自動抓交易**：台灣的開放銀行沒開放給個人用。
 - **信用卡**：帳單週期、分期、繳卡費。確定要用再加，到時候信用卡是一個餘額可以是負的帳戶。
 - **預算和超支警告**：「撐到哪天」已經在回答同一個問題。
-- **圖表**：第 4 階段先用表格，看多了真的想要再畫。
+- **圖表**：第 6 階段先用表格，看多了真的想要再畫。
 - **匯入 CSV、多幣別、跟別人共用帳本。**
 - **自動產生固定支出的紀錄**：要排程，而且金額常常不一樣，按一下確認就好。

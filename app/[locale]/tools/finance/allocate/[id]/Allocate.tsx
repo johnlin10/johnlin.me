@@ -5,10 +5,11 @@ import { useFormatter, useTranslations } from 'next-intl'
 import { useRouter } from '@/i18n/navigation'
 import { createClient } from '@/app/lib/supabase/client'
 import { insertEntries, type FinanceData } from '@/app/lib/supabase/finance'
-import { suggestAllocation, type AllocationRow } from '@/app/lib/finance'
+import { accountGroups, colorMap, suggestAllocation, type AllocationRow } from '@/app/lib/finance'
 import PageHeader from '@/app/components/admin/PageHeader/PageHeader'
 import Button from '@/app/components/admin/Button/Button'
 import { useToast } from '@/app/components/admin/Toast/ToastProvider'
+import Donut from '../../Donut'
 import style from '../../finance.module.scss'
 
 /**
@@ -61,6 +62,11 @@ export default function Allocate({ id, initial }: { id: string; initial: Finance
   }
 
   const already = data.entries.some((e) => e.source_id === id)
+  const accountColors = colorMap(accountGroups(data.accounts).flatMap(({ parent, children }) => [parent, ...children]))
+  const incomeName =
+    income.note ||
+    data.categories.find((c) => c.id === income.category_id)?.name ||
+    t('kinds.income')
   const reserveRow = plan.rows.find((row) => row.reserve)
   const valueOf = (row: AllocationRow) => Math.max(0, Math.floor(Number(amounts[row.account.id]) || 0))
   const assigned = plan.rows
@@ -68,12 +74,15 @@ export default function Allocate({ id, initial }: { id: string; initial: Finance
     .reduce((sum, row) => sum + valueOf(row), 0)
   const left = income.amount - assigned
   const amountOf = (row: AllocationRow) => (row.reserve ? Math.max(0, left) : valueOf(row))
+  const transferCount = plan.rows.filter(
+    (row) => row.account.id !== income.to_account_id && amountOf(row) > 0,
+  ).length
 
   const basis = (row: AllocationRow) => {
     if (row.reserve) return [t('allocate.basis.reserve')]
     const parts: string[] = []
     if (row.recurring) parts.push(t('allocate.basis.recurring', { amount: money(row.recurring) }))
-    if (row.account.role === 'spending') {
+    if (row.living) {
       parts.push(
         plan.daily && plan.daily > 0
           ? t('allocate.basis.spending', {
@@ -86,10 +95,10 @@ export default function Allocate({ id, initial }: { id: string; initial: Finance
     if (row.planned) parts.push(t('allocate.basis.planned', { amount: money(row.planned) }))
     const need = row.recurring + row.spending + row.planned
     if (need > 0 && row.have > 0) parts.push(t('allocate.basis.have', { amount: money(row.have) }))
-    if (need === 0 && row.account.role !== 'spending' && row.last !== null) {
+    if (need === 0 && !row.living && row.last !== null) {
       parts.push(t('allocate.basis.last', { amount: money(row.last) }))
     }
-    return parts
+    return parts.length ? parts : [t('allocate.basis.none')]
   }
 
   const submit = async () => {
@@ -123,36 +132,61 @@ export default function Allocate({ id, initial }: { id: string; initial: Finance
   return (
     <div className={style.page}>
       <div className={style.container}>
-        <PageHeader
-          title={t('allocate.title')}
-          subtitle={t('allocate.subtitle', {
-            date: shortDate(income.occurred_on!),
-            account: data.accounts.find((a) => a.id === income.to_account_id)?.name ?? '',
-            amount: money(income.amount),
-          })}
-          back={back}
-        />
+        <PageHeader title={t('allocate.title')} back={back} />
 
-        <section className={style.panel}>
-          <p className={style.accountMeta}>
+        <div className={style.hero}>
+          <div className={style.heroMain}>
+            <span className={style.eyebrow}>{incomeName}</span>
+            <span className={style.heroValue}>{money(income.amount)}</span>
+            <span className={style.meta}>
+              {t('allocate.received', {
+                date: shortDate(income.occurred_on!),
+                account: data.accounts.find((a) => a.id === income.to_account_id)?.name ?? '',
+              })}
+            </span>
+          </div>
+        </div>
+
+        <div className={style.allocationSummary}>
+          <Donut
+            size={112}
+            segments={plan.rows.map((row) => ({
+              key: row.account.id,
+              value: amountOf(row),
+              color: accountColors.get(row.account.id)!,
+            }))}
+          />
+          <p className={style.hint}>
             {t('allocate.period', { date: shortDate(plan.until), days: plan.days })}
+            {plan.daily && plan.daily > 0
+              ? ` · ${t('runway.daily', { amount: money(Math.round(plan.daily)) })}`
+              : ''}
           </p>
-          {already && <p className={style.runwayAlert}>{t('allocate.already')}</p>}
-          <ul className={style.accounts}>
+        </div>
+        {already && <p className={style.runwayAlert}>{t('allocate.already')}</p>}
+
+        <section className={style.card}>
+          <ul className={style.ruled}>
             {plan.rows.map((row) => (
               <li
                 key={row.account.id}
                 className={style.allocation}
                 data-child={row.account.parent_id ? true : undefined}
               >
-                <div className={style.accountName}>
-                  <span>{row.account.name}</span>
-                  <span className={style.accountMeta}>
+                <span
+                  className={style.swatch}
+                  style={{ background: accountColors.get(row.account.id) }}
+                  aria-hidden="true"
+                />
+                <div className={style.rowText}>
+                  <span className={style.allocationName}>
+                    {row.account.name}
                     {row.account.id === income.to_account_id && (
                       <span className={style.role}>{t('allocate.keep')}</span>
                     )}
-                    {basis(row).join(' · ')}
+                    {row.reserve && <span className={style.role}>{t('roles.reserve')}</span>}
                   </span>
+                  <span className={style.meta}>{basis(row).join(' · ')}</span>
                 </div>
                 {row.reserve ? (
                   <span className={style.balance} data-negative={left < 0 || undefined}>
@@ -172,18 +206,24 @@ export default function Allocate({ id, initial }: { id: string; initial: Finance
               </li>
             ))}
           </ul>
-          {!reserveRow && left > 0 && (
-            <p className={style.accountMeta}>{t('allocate.leftover', { amount: money(left) })}</p>
-          )}
-          {left < 0 && (
-            <p className={style.runwayAlert}>{t('allocate.over', { amount: money(-left) })}</p>
-          )}
-          <div className={style.formActions}>
-            <Button onClick={submit} disabled={saving || left < 0 || already}>
-              {t('allocate.submit')}
-            </Button>
-          </div>
         </section>
+        {!reserveRow && left > 0 && (
+          <p className={style.hint}>{t('allocate.leftover', { amount: money(left) })}</p>
+        )}
+        {left < 0 && (
+          <p className={style.runwayAlert}>{t('allocate.over', { amount: money(-left) })}</p>
+        )}
+        <div className={style.formActions}>
+          <span className={`${style.hint} ${style.deleteButton}`}>
+            {t('allocate.note', { count: transferCount })}
+          </span>
+          <Button variant="secondary" onClick={() => router.push('/finance')}>
+            {t('cancel')}
+          </Button>
+          <Button onClick={submit} disabled={saving || left < 0 || already}>
+            {t('allocate.submit')}
+          </Button>
+        </div>
       </div>
     </div>
   )

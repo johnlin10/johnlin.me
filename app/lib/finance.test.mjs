@@ -4,9 +4,13 @@ import assert from 'node:assert/strict'
 import {
   accountGroups,
   accountStates,
+  colorMap,
+  layoutLabels,
   dailyAverage,
   dueRecurring,
+  monthSummary,
   occurrences,
+  staleAccounts,
   runway,
   startingCheck,
   suggestAllocation,
@@ -224,6 +228,7 @@ test('分配：固定支出、日常照天數、其他跟上次一樣，扣掉�
   const accounts = [
     role('tc', null),
     role('main', 'spending'),
+    role('pocket', 'spending'),
     role('camera', null),
     role('cross', 'reserve'),
   ]
@@ -250,7 +255,66 @@ test('分配：固定支出、日常照天數、其他跟上次一樣，扣掉�
       ['camera', 1000, false],
       ['cross', 0, true],
       ['main', 350 * 30 + 3000 - 1200, false],
+      ['pocket', 0, false],
       ['tc', 899, false],
     ],
   )
+})
+
+
+test('月合計：支出、進帳、校正算出的沒記到花費', () => {
+  const entries = [
+    entry('balance', '2026-11-25', 5000, null, 'main'),
+    entry('expense', '2026-12-02', 1000, 'main'),
+    entry('income', '2026-12-03', 300, null, 'main'),
+    entry('transfer', '2026-12-03', 999, 'main', 'cross'),
+    entry('expense', '2026-12-20', 50, 'main', null, { planned: true }),
+    entry('balance', '2026-12-10', 2000, null, 'main'),
+  ]
+  const summary = monthSummary(entries, accountStates(entries), '2026-12')
+  assert.deepEqual(summary, { expense: 1000, income: 300, unlogged: 5000 - 1000 + 300 - 999 - 2000 })
+  assert.equal(monthSummary(entries, accountStates(entries), '2026-11').unlogged, null)
+})
+
+test('沒選顏色的依順序從色票配，選了的照用', () => {
+  const colors = colorMap([
+    { id: 'a', color: null },
+    { id: 'b', color: '#123456' },
+    { id: 'c', color: null },
+  ])
+  assert.equal(colors.get('a'), '#e8964c')
+  assert.equal(colors.get('b'), '#123456')
+  assert.equal(colors.get('c'), '#9fb36b')
+})
+
+test('時間軸標籤：離得遠的同一層，擠在一起的分層，引線不穿過別的標籤', () => {
+  // 12/31、1/2、1/3 三個節點只差幾天，加上最左的今天、最右的 2/27
+  const placed = layoutLabels(
+    [
+      { at: 0, width: 70 },
+      { at: 365, width: 110 },
+      { at: 390, width: 100 },
+      { at: 402, width: 100 },
+      { at: 1072, width: 120 },
+    ],
+    1072,
+  )
+  assert.deepEqual(
+    placed.map((p) => p.lane),
+    [0, 2, 1, 0, 0],
+  )
+  // 最右邊放不下，改成往左展開
+  assert.deepEqual(placed[4], { left: 952, lane: 0, end: true })
+})
+
+test('時間軸標籤：節點落在別的標籤底下也排得完，同層不重疊', () => {
+  const placed = layoutLabels(
+    [
+      { at: 0, width: 70 },
+      { at: 0, width: 70 },
+      { at: 20, width: 70 },
+    ],
+    1000,
+  )
+  assert.equal(new Set(placed.map((p) => p.lane)).size, 3)
 })

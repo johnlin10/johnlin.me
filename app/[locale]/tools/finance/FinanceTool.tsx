@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
-import { Link } from '@/i18n/navigation'
+import { Link, useRouter } from '@/i18n/navigation'
 import { createClient } from '@/app/lib/supabase/client'
 import {
   deleteEntry,
@@ -14,8 +14,13 @@ import {
 import {
   accountGroups,
   accountStates,
+  byOccurrence,
+  categoryOrder,
+  colorMap,
   dueRecurring,
+  monthSummary,
   runway,
+  staleAccounts,
   startingCheck,
   type Account,
   type Entry,
@@ -28,13 +33,14 @@ import Button from '@/app/components/admin/Button/Button'
 import Input from '@/app/components/admin/Input/Input'
 import Modal from '@/app/components/admin/Modal/Modal'
 import DropdownSelect from '@/app/components/admin/Selector/DropdownSelect'
-import DataTable, { type DataTableColumn } from '@/app/components/admin/DataTable/DataTable'
 import Icon from '@/app/components/Icon/Icon'
 import { useToast } from '@/app/components/admin/Toast/ToastProvider'
 import { useConfirm } from '@/app/components/admin/ConfirmDialog/ConfirmDialog'
+import Donut from './Donut'
+import Timeline, { type TimelineNode } from './Timeline'
 import style from './finance.module.scss'
 
-const KINDS: EntryKind[] = ['expense', 'income', 'transfer', 'balance']
+const KINDS: EntryKind[] = ['expense', 'income', 'transfer']
 
 type EntryForm = {
   id?: string
@@ -49,6 +55,17 @@ type EntryForm = {
   planned: boolean
   source_id: string | null
   recurring_id: string | null
+}
+
+type Todo = {
+  key: string
+  tone: 'danger' | 'neutral' | 'check' | 'planned'
+  tag: string
+  title: string
+  meta: string
+  amount?: string
+  actions: { label: string; run: () => void; primary?: boolean }[]
+  onOpen?: () => void
 }
 
 /**
@@ -82,7 +99,7 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * 財務總覽：帳戶餘額、校正、記一筆、紀錄列表。首屏資料由 page.tsx 在伺服器端抓好帶進來。
+ * 財務總覽：摘要、待辦、帳戶、紀錄。首屏資料由 page.tsx 在伺服器端抓好帶進來。
  * @param props.initial 全部資料；伺服器端沒抓到是 null
  */
 export default function FinanceTool({ initial }: { initial: FinanceData | null }) {
@@ -90,11 +107,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
   const format = useFormatter()
   const toast = useToast()
   const confirm = useConfirm()
+  const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
   const [data, setData] = useState<FinanceData>(
     initial ?? { accounts: [], categories: [], recurring: [], entries: [] },
   )
   const [form, setForm] = useState<EntryForm | null>(null)
+  const [sheet, setSheet] = useState<string | null>(null)
+  const [checkAmount, setCheckAmount] = useState('')
   const [saving, setSaving] = useState(false)
   const today = taipeiToday()
   const [month, setMonth] = useState(today.slice(0, 7))
@@ -106,22 +126,11 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
 
   const states = useMemo(() => accountStates(data.entries), [data.entries])
   const groups = useMemo(() => accountGroups(data.accounts), [data.accounts])
-  const accountName = useMemo(
-    () => new Map(data.accounts.map((account) => [account.id, account.name])),
-    [data.accounts],
-  )
-  const categoryName = useMemo(
-    () => new Map(data.categories.map((category) => [category.id, category.name])),
-    [data.categories],
-  )
-  const gaps = useMemo(
-    () =>
-      new Map(
-        [...states.values()].flatMap((state) =>
-          state.checks.map((check) => [check.id, check] as const),
-        ),
-      ),
-    [states],
+  const ordered = groups.flatMap(({ parent, children }) => [parent, ...children])
+  const accountName = new Map(data.accounts.map((account) => [account.id, account.name]))
+  const categoryName = new Map(data.categories.map((category) => [category.id, category.name]))
+  const gaps = new Map(
+    [...states.values()].flatMap((state) => state.checks.map((check) => [check.id, check] as const)),
   )
 
   const accountOptions = groups.flatMap(({ parent, children }) => [
@@ -130,56 +139,48 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
   ])
   const balanceOf = (id: string) => states.get(id)?.balance ?? 0
   const money = (amount: number) => format.number(amount)
+  const shortDate = (date: string) =>
+    format.dateTime(new Date(`${date}T12:00:00+08:00`), { month: 'numeric', day: 'numeric' })
 
   const load = async () => setData(await getFinanceData(supabase))
 
-  const openNew = (kind: EntryKind = 'expense', account?: Account) => {
-    const spending = data.accounts.find((a) => a.role === 'spending' && !a.archived_at)
-    const fallback = account?.id ?? spending?.id ?? accountOptions[0]?.value ?? ''
-    setForm({
+  //* 記一筆
+
+  const blankForm = (kind: EntryKind, account?: string): EntryForm => {
+    const spending = ordered.find((a) => a.role === 'spending')
+    const fallback = account ?? spending?.id ?? accountOptions[0]?.value ?? ''
+    return {
       kind,
       amount: '',
-      from: kind === 'expense' || kind === 'transfer' ? fallback : '',
-      to: kind === 'expense' ? '' : fallback,
+      from: kind === 'income' ? '' : fallback,
+      to: kind === 'income' ? fallback : '',
       category: '',
       date: today,
       note: '',
       planned: false,
       source_id: null,
       recurring_id: null,
-    })
+    }
   }
 
-  // 到期的固定支出按「已扣款」：帶入設定的金額，電信費這種每月不一樣的再改
-  const payRecurring = (item: Recurring, on: string) =>
-    setForm({
-      kind: 'expense',
-      amount: String(item.amount),
-      from: item.account_id,
-      to: '',
-      category: item.category_id ?? '',
-      date: on,
-      note: item.name,
-      planned: false,
-      source_id: null,
-      recurring_id: item.id,
-    })
-
   const formOf = (entry: Entry): EntryForm => ({
-      id: entry.id,
-      kind: entry.kind,
-      amount: String(entry.amount),
-      from: entry.from_account_id ?? '',
-      to: entry.to_account_id ?? '',
-      category: entry.category_id ?? '',
-      date: entry.occurred_on ?? '',
-      note: entry.note ?? '',
-      planned: entry.planned,
-      source_id: entry.source_id,
-      recurring_id: entry.recurring_id,
-    })
+    id: entry.id,
+    kind: entry.kind,
+    amount: String(entry.amount),
+    from: entry.from_account_id ?? '',
+    to: entry.to_account_id ?? '',
+    category: entry.category_id ?? '',
+    date: entry.occurred_on ?? '',
+    note: entry.note ?? '',
+    planned: entry.planned,
+    source_id: entry.source_id,
+    recurring_id: entry.recurring_id,
+  })
 
-  const openEdit = (entry: Entry) => setForm(formOf(entry))
+  const openEdit = (entry: Entry) => {
+    setSheet(null)
+    setForm(formOf(entry))
+  }
 
   // 預計的改成已發生：日期還沒到或未定就改成今天
   const settle = (entry: Entry) =>
@@ -189,26 +190,33 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       date: entry.occurred_on && entry.occurred_on <= today ? entry.occurred_on : today,
     })
 
-  // 換種類時，帳戶盡量沿用：支出只有「從」，進帳和校正只有「到」
+  // 到期的固定支出：帶入設定的金額，每期不一樣的再改
+  const payRecurring = (item: Recurring, on: string) =>
+    setForm({
+      ...blankForm('expense', item.account_id),
+      amount: String(item.amount),
+      category: item.category_id ?? '',
+      date: on,
+      note: item.name,
+      recurring_id: item.id,
+    })
+
+  // 換種類時，帳戶盡量沿用：支出只有「從」，進帳只有「到」
   const changeKind = (kind: EntryKind) => {
     if (!form) return
     const account = form.from || form.to
     setForm({
       ...form,
       kind,
-      from: kind === 'expense' || kind === 'transfer' ? account : '',
-      to: kind === 'expense' ? '' : kind === 'transfer' ? form.to : account,
+      from: kind === 'income' ? '' : account,
+      to: kind === 'income' ? account : kind === 'transfer' ? form.to : '',
       category: kind === form.kind ? form.category : '',
-      planned: (kind === 'income' || kind === 'expense') && form.planned,
+      planned: kind !== 'transfer' && form.planned,
       date: form.date || (kind === 'income' && form.planned ? '' : today),
     })
   }
 
-  // 從沒校正過的帳戶，校正就是設定起始餘額
-  const isStart =
-    !!form && form.kind === 'balance' && !form.id && !!form.to && !states.get(form.to)?.checks.length
-
-  const save = async () => {
+  const save = async (allocate = false) => {
     if (!form) return
     const amount = Number(form.amount)
     const min = form.kind === 'balance' ? 0 : 1
@@ -217,27 +225,26 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
     }
     const from = form.kind === 'expense' || form.kind === 'transfer' ? form.from : ''
     const to = form.kind === 'expense' ? '' : form.to
-    if ((form.kind !== 'income' && form.kind !== 'balance' && !from) || (form.kind !== 'expense' && !to)) {
+    if (
+      (form.kind !== 'income' && form.kind !== 'balance' && !from) ||
+      (form.kind !== 'expense' && !to)
+    ) {
       return toast.error(t('form.accountRequired'))
     }
     if (form.kind === 'transfer' && from === to) return toast.error(t('form.sameAccount'))
-    const planned = form.planned && (form.kind === 'income' || form.kind === 'expense')
-    if (!form.date && !isStart && !(planned && form.kind === 'income')) {
+    const planned = form.planned && form.kind !== 'balance'
+    if (!form.date && !(planned && form.kind === 'income')) {
       return toast.error(t('form.dateRequired'))
-    }
-    const start = isStart ? startingCheck(data.entries, to, amount, today) : null
-    if (start && start.amount < 0) {
-      return toast.error(t('form.startNegative', { amount: money(start.amount) }))
     }
 
     setSaving(true)
     try {
-      await saveEntry(
+      const id = await saveEntry(
         supabase,
         {
           kind: form.kind,
-          amount: start?.amount ?? amount,
-          occurred_on: start?.occurred_on ?? (form.date || null),
+          amount,
+          occurred_on: form.date || null,
           from_account_id: from || null,
           to_account_id: to || null,
           category_id:
@@ -251,23 +258,10 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
         },
         form.id,
       )
-      const fresh = await getFinanceData(supabase)
-      setData(fresh)
+      if (allocate) return router.push(`/finance/allocate/${id}`)
+      await load()
       setForm(null)
-      if (start) {
-        toast.success(
-          t('startSaved', { date: shortDate(start.occurred_on), amount: money(start.amount) }),
-        )
-      } else if (form.kind === 'balance') {
-        // 新校正的差額要等重新讀回來，拿到真正的順序才算得準
-        const checks = accountStates(fresh.entries).get(to)?.checks ?? []
-        const check = form.id
-          ? checks.find((c) => c.id === form.id)
-          : checks.findLast((c) => c.on === form.date)
-        toast.success(check?.since ? gapText(check.gap) : t('checked'))
-      } else {
-        toast.success(t('saved'))
-      }
+      toast.success(t('saved'))
     } catch {
       toast.error(t('saveError'))
     } finally {
@@ -275,24 +269,9 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
     }
   }
 
-  // 轉帳沒什麼好改的，轉好直接勾掉，日期記今天
-  const settleTransfers = async (ids: string[]) => {
-    try {
-      await settleEntries(supabase, ids, today)
-      await load()
-      toast.success(t('saved'))
-    } catch {
-      toast.error(t('saveError'))
-    }
-  }
-
   const remove = async () => {
     if (!form?.id) return
-    const ok = await confirm({
-      title: t('deleteTitle'),
-      message: t('deleteMessage'),
-      danger: true,
-    })
+    const ok = await confirm({ title: t('deleteTitle'), message: t('deleteMessage'), danger: true })
     if (!ok) return
     try {
       await deleteEntry(supabase, form.id)
@@ -303,8 +282,16 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
     }
   }
 
-  const shortDate = (date: string) =>
-    format.dateTime(new Date(`${date}T12:00:00+08:00`), { month: 'numeric', day: 'numeric' })
+  //* 帳戶面板與校正
+
+  const openAccount = (id: string) => {
+    setCheckAmount('')
+    setSheet(id)
+  }
+  const sheetAccount = data.accounts.find((a) => a.id === sheet)
+  const sheetState = sheet ? states.get(sheet) : undefined
+  // 從沒校正過的帳戶，校正就是設定起始餘額
+  const isStart = !!sheet && !sheetState?.checks.length
 
   const gapText = (gap: number) =>
     gap > 0
@@ -313,21 +300,71 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
         ? t('gap.extra', { amount: money(-gap) })
         : t('gap.none')
 
+  const saveCheck = async () => {
+    if (!sheet) return
+    const amount = Number(checkAmount)
+    if (!checkAmount.trim() || !Number.isInteger(amount) || amount < 0) {
+      return toast.error(t('form.amountInvalid'))
+    }
+    const start = isStart ? startingCheck(data.entries, sheet, amount, today) : null
+    if (start && start.amount < 0) {
+      return toast.error(t('sheet.startNegative', { amount: money(start.amount) }))
+    }
+    setSaving(true)
+    try {
+      await saveEntry(supabase, {
+        kind: 'balance',
+        amount: start?.amount ?? amount,
+        occurred_on: start?.occurred_on ?? today,
+        from_account_id: null,
+        to_account_id: sheet,
+        category_id: null,
+        note: null,
+        planned: false,
+        source_id: null,
+        recurring_id: null,
+        })
+      const fresh = await getFinanceData(supabase)
+      setData(fresh)
+      setCheckAmount('')
+      if (start) {
+        toast.success(
+          t('sheet.startSaved', { date: shortDate(start.occurred_on), amount: money(start.amount) }),
+        )
+      } else {
+        // 差額要等重新讀回來，拿到真正的順序才算得準
+        const check = accountStates(fresh.entries)
+          .get(sheet)
+          ?.checks.findLast((c) => c.on === today)
+        toast.success(check?.since ? gapText(check.gap) : t('checked'))
+      }
+    } catch {
+      toast.error(t('saveError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  //* 待辦
+
+  const settleTransfers = async (ids: string[]) => {
+    try {
+      await settleEntries(supabase, ids, today)
+      await load()
+      toast.success(t('saved'))
+    } catch {
+      toast.error(t('saveError'))
+    }
+  }
+
+
+  //* 顯示用
+
   const checkedText = (id: string) => {
     const on = states.get(id)?.checkedOn
     if (!on) return t('accounts.never')
     const days = daysBetween(on, today)
     return days === 0 ? t('accounts.checkedToday') : t('accounts.checkedAgo', { days })
-  }
-
-  const describe = (entry: Entry) => {
-    if (entry.kind === 'balance') {
-      const check = gaps.get(entry.id)
-      return check?.since ? gapText(check.gap) : t('gap.first')
-    }
-    return [entry.category_id && categoryName.get(entry.category_id), entry.note]
-      .filter(Boolean)
-      .join(' · ')
   }
 
   const accountsOf = (entry: Entry) =>
@@ -336,354 +373,680 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
       .map((id) => accountName.get(id))
       .join(' → ')
 
+  const titleOf = (entry: Entry) => {
+    if (entry.kind === 'balance') {
+      return gaps.get(entry.id)?.since ? t('kinds.balance') : t('gap.first')
+    }
+    if (entry.kind === 'transfer') return accountsOf(entry)
+    return (
+      entry.note ||
+      (entry.category_id && categoryName.get(entry.category_id)) ||
+      t(`kinds.${entry.kind}`)
+    )
+  }
+
+  const metaOf = (entry: Entry) => {
+    if (entry.kind === 'balance') {
+      const check = gaps.get(entry.id)
+      return [check?.since && gapText(check.gap), accountsOf(entry)].filter(Boolean).join(' · ')
+    }
+    if (entry.kind === 'transfer') return entry.note ?? ''
+    return [entry.note && entry.category_id && categoryName.get(entry.category_id), accountsOf(entry)]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
   // 看單一帳戶時，轉帳也分得出進出
-  const signedAmount = (entry: Entry) => {
+  const signedAmount = (entry: Entry, account = filter) => {
     if (entry.kind === 'balance') return `= ${money(entry.amount)}`
-    const out = filter ? entry.from_account_id === filter : entry.kind === 'expense'
-    const into = filter ? entry.to_account_id === filter : entry.kind === 'income'
+    const out = account ? entry.from_account_id === account : entry.kind === 'expense'
+    const into = account ? entry.to_account_id === account : entry.kind === 'income'
     return `${out ? '−' : into ? '+' : ''}${money(entry.amount)}`
   }
 
-  const rows = data.entries.filter(
-    (entry) =>
-      !entry.planned &&
-      entry.occurred_on?.startsWith(month) &&
-      (!filter || entry.from_account_id === filter || entry.to_account_id === filter),
-  )
+  const spendingAccounts = ordered.filter((a) => a.role === 'spending')
+  const reserveAccounts = ordered.filter((a) => a.role === 'reserve')
+  const sumOf = (accounts: Account[]) => accounts.reduce((sum, a) => sum + balanceOf(a.id), 0)
+  const plan = runway(data.accounts, data.categories, data.entries, today)
+  const hasDaily = !!plan.daily && plan.daily > 0
+  const accountColors = colorMap(ordered)
+  const categoryColors = colorMap(categoryOrder(data.categories))
+  // 轉帳和校正沒有分類，色點留空心
+  const categoryColor = (entry: Entry) =>
+    (entry.category_id && categoryColors.get(entry.category_id)) || 'transparent'
 
-  const columns: DataTableColumn<Entry>[] = [
-    {
-      key: 'date',
-      header: t('table.date'),
-      render: (entry) => shortDate(entry.occurred_on!),
-    },
-    { key: 'kind', header: t('table.kind'), render: (entry) => t(`kinds.${entry.kind}`) },
-    {
-      key: 'detail',
-      header: t('table.detail'),
-      truncate: true,
-      maxWidth: '16rem',
-      render: (entry) => <span title={describe(entry)}>{describe(entry)}</span>,
-    },
-    { key: 'accounts', header: t('table.accounts'), render: accountsOf },
-    {
-      key: 'amount',
-      header: t('table.amount'),
-      className: style.amountCell,
-      render: (entry) => (
-        <span className={style.amount} data-kind={entry.kind}>
-          {signedAmount(entry)}
-        </span>
+  //* 時間軸：今天、預計進帳、日常撐到哪天、加上後援撐到哪天；最少看 30 天、最多 120 天
+  const timelineNodes: TimelineNode[] = [
+    { key: 'today', date: today, label: t('timeline.today', { date: shortDate(today) }), tone: 'muted' },
+    ...data.entries
+      .filter((e) => e.planned && e.kind === 'income' && e.occurred_on && e.occurred_on >= today)
+      .sort((a, b) => a.occurred_on!.localeCompare(b.occurred_on!))
+      .slice(0, 4)
+      .map(
+        (e): TimelineNode => ({
+          key: e.id,
+          date: e.occurred_on!,
+          label: `${titleOf(e)} ${shortDate(e.occurred_on!)}`,
+          tone: 'income',
+        }),
       ),
-    },
+    ...(hasDaily
+      ? [
+          {
+            key: 'spending',
+            date: plan.spendingUntil!,
+            label: t('timeline.spending', { date: shortDate(plan.spendingUntil!) }),
+            tone: 'accent' as const,
+          },
+        ]
+      : []),
+    ...(hasDaily && reserveAccounts.length > 0 && plan.allUntil !== plan.spendingUntil
+      ? [
+          {
+            key: 'all',
+            date: plan.allUntil!,
+            label: t('timeline.all', { date: shortDate(plan.allUntil!) }),
+            tone: 'muted' as const,
+          },
+        ]
+      : []),
+  ]
+  const latest = timelineNodes.reduce((max, node) => (node.date > max ? node.date : max), today)
+  const timelineEnd = [shiftDate(today, 30), latest, shiftDate(today, 120)].sort()[1]
+  const runwayNotes = [
+    !hasDaily && { text: t('runway.noAverage') },
+    plan.undated > 0 && { text: t('runway.undated', { amount: money(plan.undated) }) },
+    plan.short > 0 && { text: t('runway.short', { amount: money(plan.short) }), alert: true },
+    plan.transfer > 0 && { text: t('runway.transfer', { amount: money(plan.transfer) }) },
+  ].filter((note): note is { text: string; alert?: boolean } => !!note)
+
+  const planned = data.entries.filter((e) => e.planned)
+  const transfers = planned.filter((e) => e.kind === 'transfer')
+  const todos: Todo[] = [
+    ...transfers.map(
+      (entry): Todo => ({
+        key: entry.id,
+        tone: 'neutral',
+        tag: t('todo.transfer'),
+        title: accountsOf(entry),
+        meta: entry.note ?? (entry.source_id ? t('todo.fromAllocation') : ''),
+        amount: money(entry.amount),
+        actions: [{ label: t('todo.transferred'), run: () => settleTransfers([entry.id]) }],
+        onOpen: () => openEdit(entry),
+      }),
+    ),
+    ...dueRecurring(data.recurring, data.entries, today).map(
+      ({ item, on }): Todo => ({
+        key: `due-${item.id}`,
+        tone: 'danger',
+        tag: t('todo.due'),
+        title: item.name,
+        meta: `${shortDate(on)} · ${accountName.get(item.account_id) ?? ''}`,
+        amount: money(item.amount),
+        actions: [{ label: t('todo.paid'), run: () => payRecurring(item, on) }],
+      }),
+    ),
+    ...staleAccounts(data.accounts, states, today).map(
+      ({ account, days }): Todo => ({
+        key: `check-${account.id}`,
+        tone: 'check',
+        tag: t('todo.check'),
+        title: account.name,
+        meta: days === null ? t('accounts.never') : t('todo.stale', { days }),
+        actions: [{ label: t('todo.check'), run: () => openAccount(account.id) }],
+      }),
+    ),
+    ...planned
+      .filter((e) => e.kind !== 'transfer')
+      .sort(
+        (a, b) =>
+          (a.occurred_on ?? '9999').localeCompare(b.occurred_on ?? '9999') ||
+          a.created_at.localeCompare(b.created_at),
+      )
+      .map(
+        (entry): Todo => ({
+          key: entry.id,
+          tone: 'planned',
+          tag: t('todo.planned'),
+          title: titleOf(entry),
+          meta: `${entry.occurred_on ? shortDate(entry.occurred_on) : t('todo.undated')} · ${accountsOf(entry)}`,
+          amount: signedAmount(entry, ''),
+          actions: [
+            {
+              label: entry.kind === 'income' ? t('todo.arrived') : t('todo.spent'),
+              run: () => settle(entry),
+            },
+          ],
+          onOpen: () => openEdit(entry),
+        }),
+      ),
   ]
 
-  const accountRow = (account: Account, child = false) => (
-    <li key={account.id} className={style.account} data-child={child || undefined}>
-      <div className={style.accountName}>
-        <span>{account.name}</span>
-        <span className={style.accountMeta}>
-          {account.role && <span className={style.role}>{t(`roles.${account.role}`)}</span>}
-          {checkedText(account.id)}
-        </span>
-      </div>
-      <span className={style.balance}>{money(balanceOf(account.id))}</span>
-      <Button size="small" variant="secondary" onClick={() => openNew('balance', account)}>
-        {states.get(account.id)?.checks.length ? t('accounts.check') : t('accounts.start')}
-      </Button>
-    </li>
-  )
+  const rows = data.entries
+    .filter(
+      (entry) =>
+        !entry.planned &&
+        entry.occurred_on?.startsWith(month) &&
+        (!filter || entry.from_account_id === filter || entry.to_account_id === filter),
+    )
+    .sort((a, b) => byOccurrence(b, a))
+  const days = [...new Set(rows.map((entry) => entry.occurred_on!))].map((date) => {
+    const dayRows = rows.filter((entry) => entry.occurred_on === date)
+    const net = dayRows.reduce(
+      (sum, e) => sum + (e.kind === 'income' ? e.amount : e.kind === 'expense' ? -e.amount : 0),
+      0,
+    )
+    return { date, rows: dayRows, net }
+  })
+  const summary = monthSummary(data.entries, states, month)
 
   const isFlow = form && (form.kind === 'income' || form.kind === 'expense')
-  const hasSpending = data.accounts.some((a) => a.role === 'spending' && !a.archived_at)
-  const plan = runway(data.accounts, data.categories, data.entries, today)
-  const due = dueRecurring(data.recurring, data.entries, today)
-  const pendingTransfers = data.entries.filter((e) => e.planned && e.kind === 'transfer')
-  const allocated = new Set(data.entries.map((e) => e.source_id).filter(Boolean))
-  const upcoming = data.entries
-    .filter((entry) => entry.planned)
-    .sort(
-      (a, b) =>
-        (a.occurred_on ?? '9999').localeCompare(b.occurred_on ?? '9999') ||
-        a.created_at.localeCompare(b.created_at),
-    )
+  // 已入帳、還沒分配過的進帳才能分配
+  const canAllocate =
+    form?.kind === 'income' &&
+    !form.planned &&
+    !data.entries.some((entry) => form.id && entry.source_id === form.id)
+  const recent = sheet
+    ? data.entries
+        .filter((e) => !e.planned && (e.from_account_id === sheet || e.to_account_id === sheet))
+        .sort((a, b) => byOccurrence(b, a))
+        .slice(0, 6)
+    : []
+
+  const fullDate = (date: string) =>
+    format.dateTime(new Date(`${date}T12:00:00+08:00`), {
+      month: 'numeric',
+      day: 'numeric',
+      weekday: 'short',
+    })
 
   return (
     <div className={style.page}>
       <div className={style.container}>
         <PageHeader
           title={t('title')}
-          subtitle={t('subtitle')}
+          subtitle={format.dateTime(new Date(`${today}T12:00:00+08:00`), {
+            month: 'long',
+            day: 'numeric',
+            weekday: 'short',
+          })}
           action={
-            accountOptions.length > 0 && <Button onClick={() => openNew()}>{t('new')}</Button>
+            <div className={style.headerActions}>
+              <Link href="/finance/settings" className={style.settingsLink}>
+                <Icon name="gear" size="xs" />
+                {t('settingsLink')}
+              </Link>
+              {accountOptions.length > 0 && (
+                <Button onClick={() => setForm(blankForm('expense'))}>{t('new')}</Button>
+              )}
+            </div>
           }
         />
 
-        <section className={style.panel}>
-          <header className={style.panelHeader}>
-            <h2 className={style.panelTitle}>{t('accounts.title')}</h2>
-            <Link href="/finance/settings" className={style.settingsLink}>
-              <Icon name="gear" size="xs" />
-              {t('settingsLink')}
-            </Link>
-          </header>
-          {groups.length === 0 ? (
+        {groups.length === 0 ? (
+          <section className={style.panel}>
             <div className={style.empty}>
               <p>{t('accounts.empty')}</p>
             </div>
-          ) : (
-            <ul className={style.accounts}>
-              {groups.map(({ parent, children }) => [
-                accountRow(parent),
-                ...children.map((child) => accountRow(child, true)),
-                children.length > 0 && (
-                  <li key={`${parent.id}-total`} className={style.total}>
-                    <span>{t('accounts.total', { name: parent.name })}</span>
-                    <span className={style.balance}>
-                      {money([parent, ...children].reduce((sum, a) => sum + balanceOf(a.id), 0))}
-                    </span>
-                  </li>
-                ),
-              ])}
-            </ul>
-          )}
-          {hasSpending && (
-            <div className={style.runway} data-short={plan.short > 0 || undefined}>
-              {plan.daily && plan.daily > 0 ? (
-                <>
-                  <p>
-                    {t('runway.daily', { amount: money(Math.round(plan.daily)) })} ·{' '}
-                    {t('runway.spending', { date: shortDate(plan.spendingUntil!) })} ·{' '}
-                    {t('runway.all', { date: shortDate(plan.allUntil!) })}
-                  </p>
-                  {plan.short > 0 && (
-                    <p className={style.runwayAlert}>
-                      {t('runway.short', { amount: money(plan.short) })}
-                    </p>
-                  )}
-                  {plan.transfer > 0 && (
-                    <p>{t('runway.transfer', { amount: money(plan.transfer) })}</p>
-                  )}
-                </>
-              ) : (
-                <p>{t('runway.noAverage')}</p>
-              )}
-              {plan.next && (
-                <p>
-                  {t('runway.next', {
-                    date: shortDate(plan.next.occurred_on!),
-                    amount: money(plan.next.amount),
-                  })}
-                </p>
-              )}
-              {plan.undated > 0 && <p>{t('runway.undated', { amount: money(plan.undated) })}</p>}
+          </section>
+        ) : (
+          <section className={style.summary} aria-label={t('summary.label')}>
+            <div className={style.hero}>
+              <div className={style.heroMain}>
+                <span className={style.eyebrow}>{t('summary.available')}</span>
+                <span className={style.heroValue}>{money(sumOf(spendingAccounts))}</span>
+                <span className={style.meta}>
+                  {[
+                    t('summary.spendingCount', { count: spendingAccounts.length }),
+                    hasDaily && t('runway.daily', { amount: money(Math.round(plan.daily!)) }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </div>
+              <div className={style.heroSide}>
+                <span className={style.eyebrow}>{t('summary.reserve')}</span>
+                <span className={style.heroSideValue}>{money(sumOf(reserveAccounts))}</span>
+                <span className={style.meta}>
+                  {reserveAccounts.map((a) => a.name).join('、') || t('summary.noReserve')}
+                </span>
+              </div>
+              <div className={style.heroSide}>
+                <span className={style.eyebrow}>{t('summary.next')}</span>
+                <span className={style.heroSideValue}>
+                  {plan.next ? shortDate(plan.next.occurred_on!) : '—'}
+                </span>
+                <span className={style.meta}>
+                  {plan.next
+                    ? `${titleOf(plan.next)} ${money(plan.next.amount)}`
+                    : t('summary.noNext')}
+                </span>
+              </div>
             </div>
-          )}
-        </section>
-
-        {(upcoming.length > 0 || due.length > 0) && (
-          <section className={style.panel}>
-            <header className={style.panelHeader}>
-              <h2 className={style.panelTitle}>{t('upcoming.title')}</h2>
-              {pendingTransfers.length > 1 && (
-                <Button
-                  size="small"
-                  variant="secondary"
-                  onClick={() => settleTransfers(pendingTransfers.map((e) => e.id))}
-                >
-                  {t('upcoming.allTransferred')}
-                </Button>
-              )}
-            </header>
-            <ul className={style.accounts}>
-              {due.map(({ item, on }) => (
-                <li key={item.id} className={style.account}>
-                  <div className={style.accountName}>
-                    <span>{item.name}</span>
-                    <span className={style.accountMeta}>
-                      {t('upcoming.due', { date: shortDate(on) })} · {accountName.get(item.account_id)}
-                    </span>
-                  </div>
-                  <span className={style.amount} data-kind="expense">
-                    −{money(item.amount)}
-                  </span>
-                  <Button size="small" variant="secondary" onClick={() => payRecurring(item, on)}>
-                    {t('upcoming.paid')}
-                  </Button>
-                </li>
-              ))}
-              {upcoming.map((entry) => (
-                <li key={entry.id} className={style.account}>
-                  <button type="button" className={style.upcoming} onClick={() => openEdit(entry)}>
-                    <span>{describe(entry) || t(`kinds.${entry.kind}`)}</span>
-                    <span className={style.accountMeta}>
-                      {entry.occurred_on ? shortDate(entry.occurred_on) : t('upcoming.undated')} ·{' '}
-                      {accountsOf(entry)}
-                    </span>
-                  </button>
-                  <span className={style.amount} data-kind={entry.kind}>
-                    {signedAmount(entry)}
-                  </span>
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    onClick={() =>
-                      entry.kind === 'transfer' ? settleTransfers([entry.id]) : settle(entry)
-                    }
-                  >
-                    {entry.kind === 'transfer' ? t('upcoming.transferred') : t('upcoming.settle')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            {timelineNodes.length > 1 && (
+              <Timeline
+                from={today}
+                to={timelineEnd}
+                spendingUntil={plan.spendingUntil}
+                allUntil={reserveAccounts.length > 0 ? plan.allUntil : plan.spendingUntil}
+                nodes={timelineNodes}
+                monthLabel={(date) =>
+                  format.dateTime(new Date(`${date}T12:00:00+08:00`), { month: 'short' })
+                }
+              />
+            )}
+            {runwayNotes.length > 0 && (
+              <div className={style.runway}>
+                {runwayNotes.map((note) => (
+                  <p key={note.text} className={note.alert ? style.runwayAlert : undefined}>
+                    {note.text}
+                  </p>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
-        <section className={style.panel}>
-          <header className={style.panelHeader}>
-            <h2 className={style.panelTitle}>{t('entries.title')}</h2>
-            <div className={style.monthNav}>
-              <button
-                type="button"
-                className={style.iconButton}
-                aria-label={t('entries.prev')}
-                onClick={() => setMonth(shiftMonth(month, -1))}
+        <div className={style.layout}>
+          <div className={style.main}>
+            <section className={style.card}>
+              <header className={style.panelHeader}>
+                <h2 className={style.panelTitle}>
+                  {t('todo.title')}
+                  {todos.length > 0 && <span className={style.count}>{todos.length}</span>}
+                </h2>
+                {transfers.length > 1 && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() => settleTransfers(transfers.map((e) => e.id))}
+                  >
+                    {t('todo.allTransferred')}
+                  </Button>
+                )}
+              </header>
+              {todos.length === 0 ? (
+                <p className={style.hint}>{t('todo.empty')}</p>
+              ) : (
+                <ul className={style.ruled}>
+                  {todos.map((todo) => (
+                    <li key={todo.key} className={style.todo}>
+                      <span className={style.todoDot} data-tone={todo.tone} aria-hidden="true" />
+                      {todo.onOpen ? (
+                        <button type="button" className={style.rowText} onClick={todo.onOpen}>
+                          <span>{todo.title}</span>
+                          <span className={style.meta}>{[todo.tag, todo.meta].filter(Boolean).join(' · ')}</span>
+                        </button>
+                      ) : (
+                        <span className={style.rowText}>
+                          <span>{todo.title}</span>
+                          <span className={style.meta}>{[todo.tag, todo.meta].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      )}
+                      <span className={style.figure}>{todo.amount}</span>
+                      <span className={style.todoActions}>
+                        {todo.actions.map((action) => (
+                          <Button
+                            key={action.label}
+                            size="small"
+                            variant={action.primary ? 'primary' : 'secondary'}
+                            onClick={action.run}
+                          >
+                            {action.label}
+                          </Button>
+                        ))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className={style.records}>
+              <header className={style.panelHeader}>
+                <h2 className={style.panelTitle}>{t('entries.title')}</h2>
+                <div className={style.monthNav}>
+                  <button
+                    type="button"
+                    className={style.iconButton}
+                    aria-label={t('entries.prev')}
+                    onClick={() => setMonth(shiftMonth(month, -1))}
+                  >
+                    <Icon name="arrow-left" size="xs" />
+                  </button>
+                  <span className={style.month}>
+                    {format.dateTime(new Date(`${month}-15T12:00:00+08:00`), {
+                      year: 'numeric',
+                      month: 'long',
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className={style.iconButton}
+                    aria-label={t('entries.next')}
+                    onClick={() => setMonth(shiftMonth(month, 1))}
+                  >
+                    <Icon name="arrow-right" size="xs" />
+                  </button>
+                </div>
+                <div className={style.filter}>
+                  <DropdownSelect
+                    value={filter}
+                    onChange={setFilter}
+                    options={accountOptions}
+                    placeholder={t('entries.allAccounts')}
+                    compact
+                  />
+                </div>
+              </header>
+              <dl className={style.stats}>
+                <div>
+                  <dt>{t('entries.expense')}</dt>
+                  <dd>{money(summary.expense)}</dd>
+                </div>
+                <div>
+                  <dt>{t('entries.income')}</dt>
+                  <dd data-kind="income">{money(summary.income)}</dd>
+                </div>
+                <div>
+                  <dt>{t('entries.unlogged')}</dt>
+                  <dd data-muted={summary.unlogged === null || undefined}>
+                    {summary.unlogged === null ? t('entries.noUnlogged') : money(summary.unlogged)}
+                  </dd>
+                </div>
+              </dl>
+              {days.length === 0 ? (
+                <p className={style.hint}>{t('entries.empty')}</p>
+              ) : (
+                days.map((day) => (
+                  <div key={day.date}>
+                    <h3 className={style.day}>
+                      <span>{fullDate(day.date)}</span>
+                      {day.net !== 0 && <span>{`${day.net > 0 ? '+' : '−'}${money(Math.abs(day.net))}`}</span>}
+                    </h3>
+                    <ul className={style.plain}>
+                      {day.rows.map((entry) => (
+                        <li key={entry.id}>
+                          <button
+                            type="button"
+                            className={style.entry}
+                            data-kind={entry.kind}
+                            onClick={() => openEdit(entry)}
+                          >
+                            <span className={style.rowText}>
+                              <span className={style.entryTitle}>{titleOf(entry)}</span>
+                              <span className={style.meta}>
+                                <span
+                                  className={style.dot}
+                                  style={{ background: categoryColor(entry) }}
+                                  aria-hidden="true"
+                                />
+                                {metaOf(entry)}
+                              </span>
+                            </span>
+                            <span className={style.amount} data-kind={entry.kind}>
+                              {signedAmount(entry)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </section>
+          </div>
+
+          {groups.length > 0 && (
+            <section className={`${style.card} ${style.side}`}>
+              <header className={style.panelHeader}>
+                <h2 className={style.panelTitle}>{t('accounts.title')}</h2>
+              </header>
+              <Donut
+                size={168}
+                segments={ordered.map((account) => ({
+                  key: account.id,
+                  value: balanceOf(account.id),
+                  color: accountColors.get(account.id)!,
+                }))}
               >
-                <Icon name="arrow-left" size="xs" />
-              </button>
-              <span className={style.month}>
-                {format.dateTime(new Date(`${month}-15T12:00:00+08:00`), {
-                  year: 'numeric',
-                  month: 'long',
-                })}
-              </span>
-              <button
-                type="button"
-                className={style.iconButton}
-                aria-label={t('entries.next')}
-                onClick={() => setMonth(shiftMonth(month, 1))}
-              >
-                <Icon name="arrow-right" size="xs" />
-              </button>
-            </div>
-            <div className={style.filter}>
-              <DropdownSelect
-                value={filter}
-                onChange={setFilter}
-                options={accountOptions}
-                placeholder={t('entries.allAccounts')}
-                compact
-              />
-            </div>
-          </header>
-          {rows.length === 0 ? (
-            <div className={style.empty}>
-              <p>{t('entries.empty')}</p>
-            </div>
-          ) : (
-            <DataTable columns={columns} data={rows} rowKey={(entry) => entry.id} onRowClick={openEdit} />
+                <span className={style.meta}>{t('accounts.total')}</span>
+                <span className={style.donutValue}>{money(sumOf(ordered))}</span>
+              </Donut>
+              <ul className={style.ruled}>
+                {ordered.map((account) => (
+                  <li key={account.id}>
+                    <button
+                      type="button"
+                      className={style.accountRow}
+                      data-child={
+                        (account.parent_id && accountName.has(account.parent_id)) || undefined
+                      }
+                      onClick={() => openAccount(account.id)}
+                    >
+                      <span
+                        className={style.swatch}
+                        style={{ background: accountColors.get(account.id) }}
+                        aria-hidden="true"
+                      />
+                      <span className={style.rowText}>
+                        <span>{account.name}</span>
+                        <span className={style.meta}>
+                          {[account.role && t(`roles.${account.role}`), checkedText(account.id)]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      <span className={style.balance}>{money(balanceOf(account.id))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </section>
+        </div>
+
+        <Modal
+          isOpen={!!sheetAccount}
+          onClose={() => setSheet(null)}
+          title={sheetAccount?.name ?? ''}
+        >
+          {sheetAccount && (
+            <div className={style.form}>
+              <div>
+                <div className={style.sheetBalance}>{money(balanceOf(sheetAccount.id))}</div>
+                <div className={style.meta}>
+                  {[
+                    sheetAccount.role && t(`roles.${sheetAccount.role}`),
+                    sheetState?.checkedOn
+                      ? t('sheet.lastCheck', { date: shortDate(sheetState.checkedOn) })
+                      : t('accounts.never'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+              <div className={style.checkBox}>
+                <Input
+                  label={isStart ? t('sheet.start') : t('sheet.balance')}
+                  type="number"
+                  value={checkAmount}
+                  onChange={setCheckAmount}
+                  helper={
+                    isStart
+                      ? t('sheet.startHelper')
+                      : t('sheet.balanceHelper', { amount: money(balanceOf(sheetAccount.id)) })
+                  }
+                />
+                <Button onClick={saveCheck} disabled={saving}>
+                  {isStart ? t('sheet.setStart') : t('sheet.check')}
+                </Button>
+              </div>
+              {recent.length > 0 && (
+                <div>
+                  <h3 className={style.day}>{t('sheet.recent')}</h3>
+                  <ul className={style.list}>
+                    {recent.map((entry) => (
+                      <li key={entry.id}>
+                        <button
+                          type="button"
+                          className={style.entry}
+                          onClick={() => openEdit(entry)}
+                        >
+                          <span className={style.rowText}>
+                            <span className={style.entryTitle}>{titleOf(entry)}</span>
+                            <span className={style.meta}>{shortDate(entry.occurred_on!)}</span>
+                          </span>
+                          <span className={style.amount} data-kind={entry.kind}>
+                            {signedAmount(entry, sheetAccount.id)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className={style.formActions}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setFilter(sheetAccount.id)
+                    setSheet(null)
+                  }}
+                >
+                  {t('sheet.allEntries')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSheet(null)
+                    setForm(blankForm('expense', sheetAccount.id))
+                  }}
+                >
+                  {t('new')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
 
         <Modal
           isOpen={form !== null}
           onClose={() => setForm(null)}
           title={
-            isStart ? t('form.startTitle') : form?.id ? t('form.editTitle') : t('form.newTitle')
+            form?.kind === 'balance'
+              ? t('form.checkTitle')
+              : form?.id
+                ? t('form.editTitle')
+                : t('form.newTitle')
           }
         >
           {form && (
             <div className={style.form}>
-              <div className={style.kinds} role="radiogroup" aria-label={t('table.kind')}>
-                {KINDS.map((kind) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    role="radio"
-                    aria-checked={form.kind === kind}
-                    className={style.kind}
-                    onClick={() => changeKind(kind)}
-                  >
-                    {t(`kinds.${kind}`)}
-                  </button>
-                ))}
-              </div>
+              {form.kind !== 'balance' && (
+                <div className={style.segment} role="radiogroup" aria-label={t('form.kind')}>
+                  {KINDS.map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.kind === kind}
+                      className={style.segmentItem}
+                      onClick={() => changeKind(kind)}
+                    >
+                      {t(`kinds.${kind}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <Input
-                label={form.kind === 'balance' ? t('form.balance') : t('form.amount')}
+                label={form.kind === 'balance' ? t('sheet.balance') : t('form.amount')}
                 type="number"
                 value={form.amount}
                 onChange={(amount) => setForm({ ...form, amount })}
-                helper={
-                  isStart
-                    ? t('form.startHelper')
-                    : form.kind === 'balance' && form.to && !form.id
-                      ? t('form.balanceHelper', { amount: money(balanceOf(form.to)) })
-                      : undefined
-                }
                 required
               />
 
-              {(form.kind === 'expense' || form.kind === 'transfer') && (
-                <div className={style.field}>
-                  <span className={style.fieldLabel}>{t('form.from')}</span>
-                  <DropdownSelect
-                    value={form.from}
-                    onChange={(from) => setForm({ ...form, from })}
-                    options={accountOptions}
-                    placeholder={t('form.pickAccount')}
-                    clearable={false}
-                  />
-                </div>
-              )}
-              {form.kind !== 'expense' && (
-                <div className={style.field}>
-                  <span className={style.fieldLabel}>
-                    {form.kind === 'balance' ? t('form.account') : t('form.to')}
-                  </span>
-                  <DropdownSelect
-                    value={form.to}
-                    onChange={(to) => setForm({ ...form, to })}
-                    options={accountOptions}
-                    placeholder={t('form.pickAccount')}
-                    clearable={false}
-                  />
-                </div>
-              )}
-              {isFlow && (
-                <div className={style.field}>
-                  <span className={style.fieldLabel}>{t('form.category')}</span>
-                  <DropdownSelect
-                    value={form.category}
-                    onChange={(category) => setForm({ ...form, category })}
-                    options={data.categories
-                      .filter(
-                        (c) =>
-                          c.kind === form.kind && (!c.archived_at || c.id === form.category),
-                      )
-                      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
-                      .map((c) => ({ value: c.id, label: c.name }))}
-                    placeholder={t('form.noCategory')}
-                  />
-                </div>
-              )}
+              <div className={style.fieldRow}>
+                {(form.kind === 'expense' || form.kind === 'transfer') && (
+                  <div className={style.field}>
+                    <span className={style.fieldLabel}>{t('form.from')}</span>
+                    <DropdownSelect
+                      value={form.from}
+                      onChange={(from) => setForm({ ...form, from })}
+                      options={accountOptions}
+                      placeholder={t('form.pickAccount')}
+                      clearable={false}
+                    />
+                  </div>
+                )}
+                {form.kind !== 'expense' && (
+                  <div className={style.field}>
+                    <span className={style.fieldLabel}>
+                      {form.kind === 'balance' ? t('form.account') : t('form.to')}
+                    </span>
+                    <DropdownSelect
+                      value={form.to}
+                      onChange={(to) => setForm({ ...form, to })}
+                      options={accountOptions}
+                      placeholder={t('form.pickAccount')}
+                      clearable={false}
+                    />
+                  </div>
+                )}
+                {isFlow && (
+                  <div className={style.field}>
+                    <span className={style.fieldLabel}>{t('form.category')}</span>
+                    <DropdownSelect
+                      value={form.category}
+                      onChange={(category) => setForm({ ...form, category })}
+                      options={data.categories
+                        .filter(
+                          (c) => c.kind === form.kind && (!c.archived_at || c.id === form.category),
+                        )
+                        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+                        .map((c) => ({ value: c.id, label: c.name }))}
+                      placeholder={t('form.noCategory')}
+                    />
+                  </div>
+                )}
+              </div>
 
-              {isFlow && (
-                <div className={style.kinds}>
-                  <button
-                    type="button"
-                    className={style.kind}
-                    aria-pressed={form.planned}
-                    onClick={() =>
-                      setForm({ ...form, planned: !form.planned, date: form.date || today })
-                    }
-                  >
-                    {t('form.planned')}
-                  </button>
+              <div className={style.field}>
+                <span className={style.fieldLabel}>{t('form.date')}</span>
+                <div className={style.chips}>
+                  {[0, -1, -2].map((delta) => (
+                    <button
+                      key={delta}
+                      type="button"
+                      className={style.chip}
+                      aria-pressed={!form.planned && form.date === shiftDate(today, delta)}
+                      onClick={() =>
+                        setForm({ ...form, planned: false, date: shiftDate(today, delta) })
+                      }
+                    >
+                      {t(`form.days.${-delta}`)}
+                    </button>
+                  ))}
+                  {form.kind !== 'balance' && (
+                    <button
+                      type="button"
+                      className={style.chip}
+                      data-dashed
+                      aria-pressed={form.planned}
+                      onClick={() =>
+                        setForm({ ...form, planned: !form.planned, date: form.date || today })
+                      }
+                    >
+                      {t('form.planned')}
+                    </button>
+                  )}
                   {form.planned && form.kind === 'income' && (
                     <button
                       type="button"
-                      className={style.kind}
+                      className={style.chip}
+                      data-dashed
                       aria-pressed={!form.date}
                       onClick={() => setForm({ ...form, date: form.date ? '' : today })}
                     >
@@ -691,34 +1054,14 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                     </button>
                   )}
                 </div>
-              )}
-
-              {!isStart && (form.date || !form.planned) && (
-                <>
+                {(form.date || !form.planned) && (
                   <Input
-                    label={t('form.date')}
                     type="date"
                     value={form.date}
                     onChange={(date) => setForm({ ...form, date })}
-                    required
                   />
-                  {!form.planned && (
-                    <div className={style.quickDates}>
-                      {[0, -1, -2].map((delta) => (
-                        <button
-                          key={delta}
-                          type="button"
-                          className={style.kind}
-                          aria-pressed={form.date === shiftDate(today, delta)}
-                          onClick={() => setForm({ ...form, date: shiftDate(today, delta) })}
-                        >
-                          {t(`form.days.${-delta}`)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
+                )}
+              </div>
 
               {form.kind !== 'balance' && (
                 <Input
@@ -734,18 +1077,15 @@ export default function FinanceTool({ initial }: { initial: FinanceData | null }
                     {t('delete')}
                   </Button>
                 )}
-                {form.id &&
-                  form.kind === 'income' &&
-                  !data.entries.find((e) => e.id === form.id)?.planned &&
-                  !allocated.has(form.id) && (
-                    <Link href={`/finance/allocate/${form.id}`} className={style.settingsLink}>
-                      {t('allocate.action')}
-                    </Link>
-                  )}
                 <Button variant="secondary" onClick={() => setForm(null)}>
                   {t('cancel')}
                 </Button>
-                <Button onClick={save} disabled={saving}>
+                {canAllocate && (
+                  <Button variant="secondary" onClick={() => save(true)} disabled={saving}>
+                    {t('form.saveAndAllocate')}
+                  </Button>
+                )}
+                <Button onClick={() => save()} disabled={saving}>
                   {t('save')}
                 </Button>
               </div>

@@ -6,6 +6,8 @@ export type Account = {
   name: string
   parent_id: string | null
   role: AccountRole | null
+  /** PALETTE 裡的顏色；沒選是 null，依順序配一個 */
+  color: string | null
   sort_order: number
   archived_at: string | null
 }
@@ -16,6 +18,8 @@ export type Category = {
   kind: 'income' | 'expense'
   /** 支出分類：有記下來的也算進一天平均 */
   daily: boolean
+  /** PALETTE 裡的顏色；沒選是 null，依順序配一個 */
+  color: string | null
   sort_order: number
   archived_at: string | null
 }
@@ -67,6 +71,99 @@ export type AccountState = {
   /** 最後一次校正的日期 */
   checkedOn: string | null
   checks: Check[]
+}
+
+/** 帳戶和分類可選的顏色；key 是介面上的色名 */
+export const PALETTE = [
+  { value: '#e8964c', key: 'clay' },
+  { value: '#d9b25f', key: 'ochre' },
+  { value: '#9fb36b', key: 'olive' },
+  { value: '#6fb3a0', key: 'teal' },
+  { value: '#7aa2c9', key: 'mist' },
+  { value: '#a58fcf', key: 'wisteria' },
+  { value: '#d98a9e', key: 'rose' },
+  { value: '#d9776b', key: 'brick' },
+  { value: '#a07a5a', key: 'cocoa' },
+  { value: '#8f8471', key: 'taupe' },
+] as const
+
+/**
+ * 每個項目的顏色：有選就用選的，沒選依順序從 PALETTE 配。
+ * @param items 照顯示順序排好的帳戶或分類
+ * @returns id → 顏色
+ */
+export function colorMap(items: { id: string; color: string | null }[]): Map<string, string> {
+  return new Map(
+    items.map((item, index) => [item.id, item.color ?? PALETTE[index % PALETTE.length].value]),
+  )
+}
+
+/**
+ * 分類的顯示順序：支出在前、進帳在後，各自照排序。封存的不列。配色依這個順序。
+ * @param categories 全部分類
+ * @returns 排好的分類
+ */
+export function categoryOrder(categories: Category[]): Category[] {
+  return categories
+    .filter((category) => !category.archived_at)
+    .sort(
+      (a, b) =>
+        (a.kind === b.kind ? 0 : a.kind === 'expense' ? -1 : 1) ||
+        a.sort_order - b.sort_order ||
+        a.name.localeCompare(b.name),
+    )
+}
+
+export type TimelineLabel = {
+  /** 節點在時間軸上的位置，px */
+  at: number
+  /** 標籤寬度，px */
+  width: number
+}
+
+export type PlacedLabel = {
+  /** 標籤左緣，px */
+  left: number
+  /** 第幾層，0 最靠近時間軸 */
+  lane: number
+  /** 靠右對齊（右邊放不下時） */
+  end: boolean
+}
+
+/**
+ * 時間軸節點標籤分層：標籤從節點往右展開，放不下就往左；同一層不重疊，
+ * 引線也不穿過其他層的標籤。由右往左排，所以靠右的節點在上層。
+ * @param labels 節點位置和標籤寬度
+ * @param track 時間軸寬度，px
+ * @param gap 同一層標籤之間至少留多少，px
+ * @returns 跟 labels 同順序的擺放結果
+ */
+export function layoutLabels(labels: TimelineLabel[], track: number, gap = 12): PlacedLabel[] {
+  const placed: (PlacedLabel & { at: number; right: number; index: number })[] = []
+  const order = labels.map((label, index) => ({ ...label, index })).sort((a, b) => b.at - a.at)
+  for (const { at, width, index } of order) {
+    const end = at + width > track
+    const left = end ? Math.max(0, at - width) : at
+    const right = left + width
+    const clash = (lane: number, strict: boolean) =>
+      placed.some(
+        (p) =>
+          (p.lane === lane && left < p.right + gap && p.left < right + gap) ||
+          (strict && p.lane > lane && p.at >= left && p.at <= right) ||
+          (strict && p.lane < lane && at >= p.left && at <= p.right),
+      )
+    let lane = 0
+    while (lane <= placed.length && clash(lane, true)) lane++
+    // 節點落在別的標籤底下時怎麼排都會交叉，只求同層不重疊
+    if (lane > placed.length) {
+      lane = 0
+      while (clash(lane, false)) lane++
+    }
+    placed.push({ at, left, right, lane, end, index })
+  }
+  return placed
+    .sort((a, b) => a.index - b.index)
+    .map(({ left, lane, end }) => ({ left, lane, end }))
 }
 
 /**
@@ -373,7 +470,7 @@ export type AllocationRow = {
   amount: number
   /** 分配期間內的固定支出，含已到期還沒繳的 */
   recurring: number
-  /** 日常帳戶：一天平均 × 天數 */
+  /** 第一個日常帳戶：一天平均 × 天數；其他日常帳戶是 0，免得生活費重複撥 */
   spending: number
   /** 日常帳戶：還沒買的預計支出 */
   planned: number
@@ -382,6 +479,8 @@ export type AllocationRow = {
   /** 上次分配撥給它的；沒有是 null */
   last: number | null
   reserve: boolean
+  /** 拿生活費的那個日常帳戶 */
+  living: boolean
 }
 
 export type Allocation = {
@@ -438,6 +537,7 @@ export function suggestAllocation(
   }
 
   let reserveTaken = false
+  let livingTaken = false
   const rows = accountGroups(accounts)
     .flatMap(({ parent, children }) => [parent, ...children])
     .map((account): AllocationRow => {
@@ -450,7 +550,9 @@ export function suggestAllocation(
           0,
         ) +
         due.filter(({ item }) => item.account_id === account.id).reduce((s, { item }) => s + item.amount, 0)
-      const isSpending = account.role === 'spending'
+      // 一天平均是所有日常帳戶加總，生活費只撥給排第一個的日常帳戶
+      const isSpending = account.role === 'spending' && !livingTaken
+      if (isSpending) livingTaken = true
       const spending = isSpending && daily && daily > 0 ? Math.ceil(daily * days) : 0
       const planned = isSpending
         ? entries
@@ -466,7 +568,78 @@ export function suggestAllocation(
         : need > 0 || isSpending
           ? Math.max(0, need - have)
           : (last ?? 0)
-      return { account, amount, recurring: recurringNeed, spending, planned, have, last, reserve }
+      return {
+        account,
+        amount,
+        recurring: recurringNeed,
+        spending,
+        planned,
+        have,
+        last,
+        reserve,
+        living: isSpending,
+      }
     })
   return { until, days, daily, rows }
+}
+
+
+/**
+ * 該校正的日常帳戶：從沒校正過，或上次校正超過幾天。
+ * @param accounts 全部帳戶
+ * @param states accountStates 的結果
+ * @param today 今天
+ * @param days 幾天沒校正就提醒
+ * @returns 帳戶和幾天沒校正（從沒校正過是 null）
+ */
+export function staleAccounts(
+  accounts: Account[],
+  states: Map<string, AccountState>,
+  today: string,
+  days = 7,
+): { account: Account; days: number | null }[] {
+  return accountGroups(accounts)
+    .flatMap(({ parent, children }) => [parent, ...children])
+    .filter((account) => account.role === 'spending')
+    .map((account) => {
+      const on = states.get(account.id)?.checkedOn
+      return { account, days: on ? daysBetween(on, today) : null }
+    })
+    .filter((item) => item.days === null || item.days >= days)
+}
+
+export type MonthSummary = {
+  expense: number
+  income: number
+  /** 這個月校正算出的沒記到花費；這個月沒有可比的校正是 null */
+  unlogged: number | null
+}
+
+/**
+ * 一個月的支出、進帳和沒記到的花費。轉帳和預計的不算。
+ * @param entries 全部紀錄
+ * @param states accountStates 的結果
+ * @param month YYYY-MM
+ * @returns 合計
+ */
+export function monthSummary(
+  entries: Entry[],
+  states: Map<string, AccountState>,
+  month: string,
+): MonthSummary {
+  let expense = 0
+  let income = 0
+  for (const entry of entries) {
+    if (entry.planned || !entry.occurred_on?.startsWith(month)) continue
+    if (entry.kind === 'expense') expense += entry.amount
+    if (entry.kind === 'income') income += entry.amount
+  }
+  const checks = [...states.values()]
+    .flatMap((state) => state.checks)
+    .filter((check) => check.since && check.on.startsWith(month))
+  return {
+    expense,
+    income,
+    unlogged: checks.length ? checks.reduce((sum, check) => sum + check.gap, 0) : null,
+  }
 }
