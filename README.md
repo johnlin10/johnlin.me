@@ -1,6 +1,6 @@
 # johnlin.me
 
-Personal website with a blog, short notes, a photography portfolio, a self-built CMS, and private tools (class schedule, tutoring scheduler, knowledge base, short links, QR codes).
+Personal website with a blog, short notes, a photography portfolio, a self-built CMS, and private tools (class schedule, tutoring scheduler, knowledge base, finance, short links, QR codes).
 
 - Site: <https://johnlin.me>
 - Subdomains: `studio.johnlin.me` (CMS), `tools.johnlin.me` (private tools), `go.johnlin.me` (short links)
@@ -90,6 +90,7 @@ A private toolbox where editing and viewing happen on the same page, outside the
 | `/links/[slug]` | Stats for one short link: total, 30-day, and 7-day clicks, a 90-day daily bar chart, and top referrer domains and countries                                                                                                     |
 | `/qr`           | QR code generator with 8 formats: URL, text, Wi-Fi, contact, email, SMS, phone, location. Adjustable error correction, rounded dots and finder patterns, colors (transparent background allowed); downloads PNG or SVG. It saves the form fields, so a saved code can be reopened and edited |
 | `/kb`           | Knowledge base. Pick a top-level Obsidian folder (only `學校/` for now) and upload it whole; only new and changed notes are sent. Mark knowledge folders and open a share link on any note or folder, which can be renamed or revoked. Uploading needs a computer, since iPhone Safari cannot pick folders |
+| `/finance`      | Personal finance. Account balances come from balance checks plus the entries since, and a timeline shows how long the money lasts. One to-do list holds transfers to make, due fixed expenses, and unchecked accounts; an arrived income can be allocated across accounts. Settings hold accounts, categories (both with colors), fixed expenses, and API keys for iOS Shortcuts. See [`docs/finance-plan.md`](docs/finance-plan.md) |
 | `/login`        | The same Google sign-in as the CMS                                                                                                                                                                                               |
 
 The weekly grid is a standalone component, `app/components/schedule/ScheduleGrid`, ready for the main site to reuse when it shows a schedule. The tutoring timeline is `WeekTimeline`, and the whole timeline, overlay, and hours table set is `TutoringBoard`, shared by the edit page and the public page. Class periods map to the school's bell times through `app/lib/schedule/periods.ts` (periods 1–10, plus A at lunch and B between periods 8 and 9). Days off and make-up days are decided by `classDay()`, which the overview, the week board, and the scheduling checks all use. The program names have no official English, so the English UI keeps them in Chinese.
@@ -125,7 +126,7 @@ Request
  └─ page.tsx
 ```
 
-`/api/**` skips the proxy (explicitly excluded by its matcher), so every admin API calls `requireAdmin()` itself.
+`/api/**` skips the proxy (explicitly excluded by its matcher), so every admin API calls `requireAdmin()` itself. The one exception is `/api/finance`, which iOS Shortcuts call with an API key instead of a session; the key is checked inside the database functions it calls.
 
 Every response carries `frame-ancestors 'none'`, `X-Frame-Options: DENY`, and `nosniff` (`next.config.ts`), so no other site can embed it in an iframe.
 
@@ -197,6 +198,7 @@ Create `.env` at the project root:
 │   │   └── tutoring/, kb/   token share pages
 │   ├── api/
 │   │   ├── admin/           ai, holidays, link-preview, photo ingest, {posts,notes,photos}/revalidate
+│   │   ├── finance/         expense logging for iOS Shortcuts (API key)
 │   │   ├── kb/og/           share-page OG images
 │   │   └── views/           post view counter
 │   ├── components/          grouped by area: home, blog, gallery, notes, schedule
@@ -227,6 +229,7 @@ Create `.env` at the project root:
 | [`docs/tools-plan.md`](docs/tools-plan.md)       | Plans and decisions for the tools subdomain, schedule, holidays, short links, and QR codes |
 | [`docs/tutoring-plan.md`](docs/tutoring-plan.md) | Tutoring scheduler and public board: plan, table design, and privacy considerations     |
 | [`docs/kb-plan.md`](docs/kb-plan.md)             | Knowledge base upload, share scope, URL codes, and permission design                    |
+| [`docs/finance-plan.md`](docs/finance-plan.md)   | Finance tool: balances and checks, runway, allocation, and the Shortcuts API            |
 | [`supabase/README.md`](supabase/README.md)       | Migration conventions and how to apply them                                             |
 
 These docs drift as the code changes; update them after each larger change.

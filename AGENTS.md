@@ -21,7 +21,7 @@ The README has the full route tables, commands, and environment variables. Read 
 | --- | --- | --- |
 | `johnlin.me` | Public site: home, blog, notes, photography, about, RSS, `/tutoring/[token]` and `/kb/[token]` share pages | `app/[locale]/*` |
 | `studio.johnlin.me` | Admin CMS (posts, photos, notes, taxonomies, dashboard), installable PWA | `app/[locale]/studio/` |
-| `tools.johnlin.me` | Private tools: schedule, tutoring, knowledge base, short links, QR codes | `app/[locale]/tools/` |
+| `tools.johnlin.me` | Private tools: schedule, tutoring, knowledge base, finance, short links, QR codes | `app/[locale]/tools/` |
 | `go.johnlin.me` | Short-link redirects, handled entirely in the proxy | `proxy.ts` |
 
 ### Request flow
@@ -37,7 +37,7 @@ Request
  └─ page.tsx
 ```
 
-- `/api/**` skips the proxy (excluded by its matcher), so every admin route calls `requireAdmin()` (`app/lib/supabase/requireAdmin.ts`) itself.
+- `/api/**` skips the proxy (excluded by its matcher), so every admin route calls `requireAdmin()` (`app/lib/supabase/requireAdmin.ts`) itself. `/api/finance` is the exception: Shortcuts call it with an API key, checked inside its SECURITY DEFINER functions.
 - The rewrite target folder must share the subdomain's name: `studio.*` → `app/[locale]/studio/`.
 - Pages see the rewritten path. Detect the current section with `useSelectedLayoutSegment(s)`; `usePathname` breaks hydration here.
 - Host checks live in `app/lib/siteConfigs.ts`.
@@ -54,6 +54,7 @@ Request
 │   ├── api/
 │   │   ├── admin/           ai, holidays, link-preview, photo ingest, {posts,notes,photos}/revalidate
 │   │   ├── kb/og/           share-page OG images
+│   │   ├── finance/         expense logging for iOS Shortcuts (API key)
 │   │   └── views/           post view counter
 │   ├── components/          grouped by area: home, blog, gallery, notes, schedule
 │   │   └── admin/           UI kit shared by studio and tools
