@@ -15,12 +15,13 @@ import { ThemeControl, LocaleControl } from './NavPrefs'
 
 const NAV_ITEMS: {
   href: string
-  key: 'blog' | 'notes' | 'gallery' | 'about'
+  key: 'blog' | 'notes' | 'gallery' | 'toolbox' | 'about'
   icon: IconName
 }[] = [
   { href: '/blog', key: 'blog', icon: 'newspaper' },
   { href: '/notes', key: 'notes', icon: 'comment' },
   { href: '/photography', key: 'gallery', icon: 'camera' },
+  { href: '/toolbox', key: 'toolbox', icon: 'toolbox' },
   { href: '/about', key: 'about', icon: 'user' },
 ]
 

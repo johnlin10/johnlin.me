@@ -8,7 +8,6 @@ import {
   INSTRUMENTS,
   INSTRUMENT_KEYS,
   instrumentGeometry,
-  type Geometry,
   type InstrumentKey,
   type Tuning,
 } from '@/app/lib/tuner/instruments'
@@ -23,6 +22,7 @@ import {
   type Accidental,
   type Naming,
 } from '@/app/lib/tuner/pitch'
+import InstrumentBody from './InstrumentBody'
 import style from './Tuner.module.scss'
 
 type Settings = {
@@ -84,35 +84,8 @@ function currentTuning(s: Settings): Tuning {
   return list.find((t) => t.id === s.tuning[s.inst]) ?? list[0]
 }
 
-/** 樂器本體：只隨樂器改變，不跟著每一格動畫重畫。 */
-const InstrumentBody = memo(function InstrumentBody({ g }: { g: Geometry }) {
-  return (
-    <>
-      <defs>
-        <radialGradient id="tunerWood" gradientUnits="userSpaceOnUse" cx="430" cy="440" r="760">
-          <stop offset="0" className={style.wood1} />
-          <stop offset="1" className={style.wood2} />
-        </radialGradient>
-        <clipPath id="tunerBody">
-          <path d={g.body} />
-        </clipPath>
-      </defs>
-      <path d={g.body} transform="translate(12 20)" className={style.shade} />
-      <path d={g.head} className={style.neck} />
-      <path d={g.neck} className={style.neck} />
-      <path d={g.body} className={style.body} />
-      <path d={g.body} className={style.binding} />
-      <path d={g.grain} className={style.grain} />
-      {g.guards.map((d, i) => <path key={i} d={d} className={style.guard} />)}
-      {g.rings.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} strokeWidth={c.w} className={style.ring} />)}
-      {g.holes.map((c, i) => <circle key={i} cx={c.x} cy={c.y} r={c.r} className={style.hole} />)}
-      {g.fholes.map((d, i) => <path key={i} d={d} className={style.fhole} />)}
-      {g.dark.map((d, i) => <path key={i} d={d} className={style.fingerboard} />)}
-      {g.frets.map((f, i) => <line key={i} x1={f.x} x2={f.x} y1={f.y1} y2={f.y2} className={style.fret} />)}
-      {g.bone.map((d, i) => <path key={i} d={d} className={style.bone} />)}
-    </>
-  )
-})
+// 樂器本體只隨樂器改變，不跟著每一格動畫重畫
+const Body = memo(InstrumentBody)
 
 /**
  * 調音器：麥克風抓音高、自動判斷是哪條弦，樂器畫成背景、對應的弦跟著振動。
@@ -520,7 +493,7 @@ export default function Tuner() {
     <div ref={rootRef} className={`${style.tuner} ${lay}`} data-ready={size.ready || undefined}>
       <div ref={stageRef} className={style.stage}>
         <svg viewBox={vb} preserveAspectRatio="none" aria-hidden="true" className={style.svg}>
-          <InstrumentBody g={g} />
+          <Body g={g} />
           {strings.map((s, i) => (
             <g key={i}>
               <path d={s.d} transform="translate(4 8)" className={style.strShade} strokeWidth={s.w} />

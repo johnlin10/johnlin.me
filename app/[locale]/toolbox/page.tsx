@@ -2,12 +2,22 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { Link } from '@/i18n/navigation'
 import PageContainer from '@/app/components/PageContainer/PageContainer'
 import PageHeader from '@/app/components/PageHeader/PageHeader'
+import type { CSSProperties } from 'react'
 import { metadata } from '@/app/lib/metadata'
+import TunerPreview from '@/app/components/tuner/TunerPreview'
 import style from './toolbox.module.scss'
 
 type Props = { params: Promise<{ locale: string }> }
 
-const TOOLS = [{ key: 'tuner', href: '/toolbox/tuner' }] as const
+type Tool = {
+  key: 'tuner'
+  href: string
+  Preview: () => React.ReactNode
+  /** 卡片底色的色相／彩度（同文章卡片），取自預覽圖主色；不給就用第二層背景色 */
+  tint?: { h: number; c: number }
+}
+
+const TOOLS: Tool[] = [{ key: 'tuner', href: '/toolbox/tuner', Preview: TunerPreview, tint: { h: 78, c: 0.045 } }]
 
 export async function generateMetadata({ params }: Props) {
   const { locale } = await params
@@ -26,14 +36,24 @@ export default async function ToolboxPage({ params }: Props) {
   const t = await getTranslations({ locale, namespace: 'ToolboxPage' })
 
   return (
-    <PageContainer>
+    <PageContainer maxWidth="wide">
       <PageHeader size="md" title={t('title')} lead={t('description')} />
       <ul className={style.list}>
-        {TOOLS.map(({ key, href }) => (
+        {TOOLS.map(({ key, href, Preview, tint }) => (
           <li key={key}>
-            <Link href={href} className={style.card}>
-              <span className={style.name}>{t(`${key}.name`)}</span>
-              <span className={style.desc}>{t(`${key}.description`)}</span>
+            <Link
+              href={href}
+              className={style.card}
+              data-tint={tint ? 'image' : 'none'}
+              style={tint ? ({ '--tint-h': String(tint.h), '--tint-c': String(tint.c) } as CSSProperties) : undefined}
+            >
+              <span className={style.cover}>
+                <Preview />
+              </span>
+              <span className={style.text}>
+                <span className={style.name}>{t(`${key}.name`)}</span>
+                <span className={style.desc}>{t(`${key}.description`)}</span>
+              </span>
             </Link>
           </li>
         ))}

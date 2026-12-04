@@ -39,13 +39,13 @@
 
   overflow: hidden;
   border-radius: var(--radius-lg);
+  // 抓不到主題色時的備援：第二層背景色，跟頁面底色分得開
   background: var(--surface-2);
   border: 1px solid var(--border);
   text-decoration: none;
   color: inherit;
   transition: border-color var(--duration-slow) var(--ease);
 
-  // 萃取不到主題色（沒有封面／抓圖失敗）就維持原本的 surface-2。
   &[data-tint='image'] {
     background: var(--card-tint);
   }
@@ -58,11 +58,14 @@
   }
 
   &:hover {
+    border-color: var(--border-strong);
+  }
+
+  &[data-tint='image']:hover {
     --card-tint: oklch(
       calc(var(--tint-l) * 1.025) calc(var(--tint-c) * var(--tint-c-scale))
         var(--tint-h)
     );
-    border-color: var(--border-strong);
 
     .cover::after {
       @include edge-fade(
@@ -80,7 +83,7 @@
   // 同樣的彩度在深色底上會更跳，壓一點才不會變成螢光色塊。
   --tint-c-scale: 0.82;
 
-  &:hover {
+  &[data-tint='image']:hover {
     --card-tint: oklch(
       calc(var(--tint-l) * 1.075) calc(var(--tint-c) * var(--tint-c-scale))
         var(--tint-h)
@@ -124,9 +127,9 @@
   }
 }
 
-// 沒有主題色時不畫漸層，否則會用到未定義的 --tint-h 而變成透明黑。
+// 沒有主題色時改溶進卡片的備援底色，不能用 tint()：未定義的 --tint-h 會變成透明黑。
 .card[data-tint='none'] .cover::after {
-  display: none;
+  @include edge-fade(to top, meta.get-function('rgb-tint'), var(--background-color-secondary-rgb));
 }
 
 .body {

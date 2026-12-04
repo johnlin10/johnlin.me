@@ -50,6 +50,7 @@ import {
   faPlus,
   faQrcode,
   faWallet,
+  faToolbox,
 } from '@fortawesome/free-solid-svg-icons'
 import { faGithub } from '@fortawesome/free-brands-svg-icons'
 
@@ -102,6 +103,7 @@ export type IconName =
   | 'plus'
   | 'qrcode'
   | 'wallet'
+  | 'toolbox'
   | 'github'
 
 //* 圖標映射表
@@ -153,6 +155,7 @@ const iconMap: Record<IconName, IconProp> = {
   plus: faPlus,
   qrcode: faQrcode,
   wallet: faWallet,
+  toolbox: faToolbox,
   github: faGithub,
 }
 

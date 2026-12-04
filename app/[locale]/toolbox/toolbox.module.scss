@@ -1,8 +1,19 @@
 @use '@/app/styles/design' as *;
+@use 'sass:meta';
+
+// 卡片樣式跟文章卡片（PostCard）同一套：預覽圖下緣溶進帶主題色的卡片底。
+// oklch() 帶 var() 參數會被 Sass 當成色彩函式解析，所以用字串插值。
+@function tint($alpha) {
+  @return #{'oklch(var(--tint-l) calc(var(--tint-c) * var(--tint-c-scale)) var(--tint-h) / ' + $alpha + ')'};
+}
+
+@function tint-hover($alpha) {
+  @return #{'oklch(calc(var(--tint-l) * var(--tint-l-hover)) calc(var(--tint-c) * var(--tint-c-scale)) var(--tint-h) / ' + $alpha + ')'};
+}
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -10,20 +21,90 @@
 }
 
 .card {
-  @include card;
+  --tint-l: 0.93;
+  --tint-l-hover: 1.025;
+  --tint-c-scale: 1;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  // 沒有主題色時的備援：第二層背景色，跟頁面底色分得開
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: inherit;
+  transition:
+    border-color var(--duration-slow) var(--ease),
+    background var(--duration-slow) var(--ease);
+
+  &[data-tint='image'] {
+    background: tint(1);
+  }
+
+  &[data-tint='image']:hover {
+    background: tint-hover(1);
+
+    .cover::after {
+      @include edge-fade($direction: to top, $color-at: meta.get-function('tint-hover'));
+    }
+  }
+
+  &:hover {
+    border-color: var(--border-strong);
+
+    .name {
+      color: var(--accent);
+    }
+    svg {
+      transform: scale(1.03);
+    }
+  }
+
+  @include focus-ring;
+}
+
+:global(:root.dark) .card {
+  --tint-l: 0.3;
+  --tint-l-hover: 1.075;
+  --tint-c-scale: 0.82;
+}
+
+.cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+
+  // 預覽圖下緣溶進卡片底色；沒有主題色就溶進第二層背景色
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 45% 0 0;
+    pointer-events: none;
+    @include edge-fade(to top, meta.get-function('rgb-tint'), var(--background-color-secondary-rgb));
+  }
+
+  [data-tint='image'] &::after {
+    @include edge-fade($direction: to top, $color-at: meta.get-function('tint'));
+  }
+}
+
+.text {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  height: 100%;
-
-  &:hover .name {
-    color: var(--accent);
-  }
+  margin-top: calc(-1 * var(--space-2));
+  padding: 0 var(--space-5) var(--space-5);
 }
 
 .name {
   font-family: var(--font-serif);
   font-size: var(--text-xl);
+  line-height: var(--leading-snug);
   font-weight: 600;
   transition: color var(--duration-fast) var(--ease);
 }

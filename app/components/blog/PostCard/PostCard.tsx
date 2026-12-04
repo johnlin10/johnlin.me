@@ -31,7 +31,9 @@ export default async function PostCard({
   const minutes = readingTimeMinutes(content.content)
 
   // 卡片底色的色相／彩度來自封面圖；明度固定由主題決定，所以文字對比永遠成立。
-  const tint = post.coverImage ? await getCoverTint(post.coverImage.url) : null
+  // 取色只需要小圖：srcset 第一級是 480w，大圖在慢網路下會超過抓圖逾時
+  const tintSource = post.coverImage?.srcset?.split(' ')[0] ?? post.coverImage?.url
+  const tint = tintSource ? await getCoverTint(tintSource) : null
 
   return (
     <Link

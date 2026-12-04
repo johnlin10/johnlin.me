@@ -10,7 +10,9 @@ const EMAIL = 'johnlin@johnlin.me'
 
 const NAV_ITEMS = [
   { href: '/blog', key: 'blog' },
+  { href: '/notes', key: 'notes' },
   { href: '/photography', key: 'gallery' },
+  { href: '/toolbox', key: 'toolbox' },
   { href: '/about', key: 'about' },
 ] as const
 

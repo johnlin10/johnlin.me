@@ -203,7 +203,7 @@ $rail-expanded: 216px;
 }
 
 @include respond-to('desktop') {
-  @for $i from 1 through 4 {
+  @for $i from 1 through 5 {
     .rail:has(#{$awake}) .nav > *:nth-child(#{$i}) [data-nav-label] {
       transition-delay: #{0.04 * $i}s;
     }

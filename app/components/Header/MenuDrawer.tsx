@@ -9,10 +9,11 @@ import Icon, { type IconName } from '@/app/components/Icon/Icon'
 import { ThemeControl, LocaleControl } from './NavPrefs'
 import style from './MenuDrawer.module.scss'
 
-const NAV_ITEMS: { href: string; key: 'blog' | 'notes' | 'gallery' | 'about'; icon: IconName }[] = [
+const NAV_ITEMS: { href: string; key: 'blog' | 'notes' | 'gallery' | 'toolbox' | 'about'; icon: IconName }[] = [
   { href: '/blog', key: 'blog', icon: 'newspaper' },
   { href: '/notes', key: 'notes', icon: 'comment' },
   { href: '/photography', key: 'gallery', icon: 'camera' },
+  { href: '/toolbox', key: 'toolbox', icon: 'toolbox' },
   { href: '/about', key: 'about', icon: 'user' },
 ]
 
