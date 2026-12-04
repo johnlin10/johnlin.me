@@ -72,6 +72,8 @@ const STATIC_PAGES: Array<{
 }> = [
   { path: '/about', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/photography', changeFrequency: 'weekly', priority: 0.6 },
+  { path: '/toolbox', changeFrequency: 'monthly', priority: 0.5 },
+  { path: '/toolbox/tuner', changeFrequency: 'monthly', priority: 0.5 },
 ]
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

@@ -1769,5 +1769,65 @@
     "updated": "Updated {date}",
     "close": "Close contents",
     "ai": "Edited with AI"
+  },
+  "ToolboxPage": {
+    "title": "Toolbox",
+    "description": "Small tools I built for myself and want to share. Open one and use it.",
+    "tuner": {
+      "name": "Tuner",
+      "description": "Guitar, bass, ukulele and violin. Listens through your mic and works out which string you're playing."
+    }
+  },
+  "TunerPage": {
+    "title": "Tuner",
+    "description": "An online tuner for guitar, bass, ukulele and violin. It listens through your mic and works out which string you're playing. Audio never leaves your browser.",
+    "heading": "Tuner",
+    "instrument": "Instrument",
+    "instruments": {
+      "guitar": "Guitar",
+      "bass": "Bass",
+      "ukulele": "Ukulele",
+      "violin": "Violin"
+    },
+    "tunings": {
+      "std": "Standard",
+      "dropd": "Drop D",
+      "half": "Half step down",
+      "dadgad": "DADGAD",
+      "openg": "Open G",
+      "lowg": "Low G"
+    },
+    "start": "Start listening",
+    "stop": "Stop listening",
+    "settings": "Settings",
+    "done": "Done",
+    "refTone": "Play reference {note}",
+    "tuning": "Tuning",
+    "a4": "Reference A4",
+    "a4Down": "Lower by 1 Hz",
+    "a4Up": "Raise by 1 Hz",
+    "tolerance": "Tolerance",
+    "naming": "Note names",
+    "accidental": "Accidentals",
+    "sharp": "Sharp ♯",
+    "flat": "Flat ♭",
+    "sensitivity": "Sensitivity",
+    "autoString": "Detect string",
+    "demo": "Demo mode",
+    "micError": "Couldn't use the microphone. Check that your browser allows it.",
+    "cents": "cents",
+    "strings": "Strings",
+    "stringLabel": "String {n}, {note}",
+    "stringTuned": "String {n}, {note}, in tune",
+    "lockHint": "Click to tune only this string",
+    "hints": {
+      "idle": "Press Start listening, then pluck a string",
+      "listening": "Pluck a string",
+      "inTune": "In tune, next string",
+      "low": "A bit flat, tighten slightly",
+      "high": "A bit sharp, loosen slightly",
+      "veryLow": "More than a semitone flat, tighten more",
+      "veryHigh": "More than a semitone sharp, loosen more"
+    }
   }
 }

@@ -1770,5 +1770,65 @@
     "updated": "更新於 {date}",
     "close": "關閉目錄",
     "ai": "與 AI 共同編輯"
+  },
+  "ToolboxPage": {
+    "title": "工具箱",
+    "description": "自己做來用、也想分享出去的小工具，打開就能用。",
+    "tuner": {
+      "name": "調音器",
+      "description": "吉他、貝斯、烏克麗麗、小提琴。用麥克風聽音高，自動判斷你在撥哪條弦。"
+    }
+  },
+  "TunerPage": {
+    "title": "調音器",
+    "description": "線上樂器調音器：吉他、貝斯、烏克麗麗、小提琴，用麥克風聽音高、自動判斷是哪條弦。聲音只在瀏覽器裡分析。",
+    "heading": "調音器",
+    "instrument": "樂器",
+    "instruments": {
+      "guitar": "吉他",
+      "bass": "貝斯",
+      "ukulele": "烏克麗麗",
+      "violin": "小提琴"
+    },
+    "tunings": {
+      "std": "標準調弦",
+      "dropd": "Drop D",
+      "half": "降半音",
+      "dadgad": "DADGAD",
+      "openg": "Open G",
+      "lowg": "Low G"
+    },
+    "start": "開始聆聽",
+    "stop": "停止聆聽",
+    "settings": "設定",
+    "done": "完成",
+    "refTone": "播放 {note} 參考音",
+    "tuning": "調弦法",
+    "a4": "標準音 A4",
+    "a4Down": "降低 1 Hz",
+    "a4Up": "提高 1 Hz",
+    "tolerance": "容許誤差",
+    "naming": "音名",
+    "accidental": "升降記號",
+    "sharp": "升 ♯",
+    "flat": "降 ♭",
+    "sensitivity": "靈敏度",
+    "autoString": "自動判斷弦",
+    "demo": "示範模式",
+    "micError": "拿不到麥克風，請確認瀏覽器已允許使用麥克風。",
+    "cents": "音分",
+    "strings": "弦",
+    "stringLabel": "第 {n} 弦 {note}",
+    "stringTuned": "第 {n} 弦 {note}，已調準",
+    "lockHint": "點一下只調這條弦",
+    "hints": {
+      "idle": "按「開始聆聽」，再撥一條弦",
+      "listening": "撥一條弦",
+      "inTune": "準了，換下一條",
+      "low": "偏低，轉緊一點",
+      "high": "偏高，放鬆一點",
+      "veryLow": "低了超過半音，先轉緊多一點",
+      "veryHigh": "高了超過半音，先放鬆多一點"
+    }
   }
 }

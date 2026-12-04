@@ -20,5 +20,7 @@ export default function FooterGate({
   if (segment === 'studio' || segment === 'tools' || segment === 'tutoring' || segment === 'kb') return null
   // 攝影牆是滿版沉浸式（fixed），不要 footer；但單張頁 /photography/[slug] 是一般頁面要保留。
   if (pathname.startsWith('/photography')) return null
+  // 調音器是一屏滿版的工具，不捲動
+  if (pathname === '/toolbox/tuner') return null
   return <>{children}</>
 }
